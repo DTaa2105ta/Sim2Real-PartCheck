@@ -1,13 +1,16 @@
-"""Fetch the pinned I-AsSET subset on Modal."""
+"""Fetch and prepare the pinned I-AsSET data on Modal."""
 
+import logging
 import re
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import modal
+import yaml
 
 from partcheck.config import ModalConfig
+from partcheck.prepare import prepare
 
 REPO = "moiaraya/I-AsSET"
 MATERIAL = "Synthetic_Train_Sets/Additive_Ablation_Study/4k_Material_Randomized/yolo"
@@ -113,3 +116,25 @@ def fetch_data() -> None:
         shutil.copytree(staging, destination, ignore=shutil.ignore_patterns(".cache"))
     data_volume.commit()
     print(f"Saved {len(files)} files at {destination}")
+
+
+@app.function(
+    image=image.add_local_file(
+        config_path.parent / "data/classes.yaml", "/root/configs/data/classes.yaml"
+    ),
+    volumes={str(MOUNT): data_volume},
+    cpu=1.0,
+    memory=512,
+    timeout=15 * 60,
+)
+def prepare_data() -> None:
+    """Validate Volume data, write the YOLO files and commit them."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    revision = config.iasset_revision
+    if revision is None or not re.fullmatch("[0-9a-f]{40}", revision):
+        raise ValueError("Set iasset_revision to a full Hugging Face commit SHA")
+    classes_path = config_path.parent / "data/classes.yaml"
+    names = yaml.safe_load(classes_path.read_text(encoding="utf-8"))["names"]
+    counts = prepare(MOUNT, revision, names)
+    data_volume.commit()
+    print(f"Validated image counts: {counts}")
