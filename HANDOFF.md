@@ -208,6 +208,7 @@ Cuối session: thêm một dòng nhật ký (ngày, issue, đã làm gì, còn 
 | 2026-11-30 | T01 | Tạo khung repo, pin tooling, bỏ qua `secret/`. Clone sạch chạy được `make setup` và `make check`. Lỗi lint thử nghiệm trả mã 2 và đã hoàn tác | Chủ repo duyệt nhánh `t01-repo-tooling` | $0 |
 | 2026-11-30 | T01 | Chuyển `make setup` sang `uv venv` và `uv pip install`. Clone sạch chạy `make setup` hai lần, cài đúng `requirements.lock` và chạy được `make check` | Chủ repo duyệt nhánh `t01-repo-tooling` | $0 |
 | 2026-11-30 | T01 | Thay `requirements.lock` bằng `uv.lock` theo yêu cầu của chủ repo. `uv lock --check`, `make setup` và `make check` đều đạt trên clone sạch | Chủ repo duyệt nhánh `t01-repo-tooling` | $0 |
+| 2026-11-30 | T02 | Thêm schema và YAML cho Modal, smoke, E1–E3. `make setup`, `uv lock --check` và `make check` đạt (9 test) | Revision I-AsSET chờ T04, tích hợp train chờ T08 | $0 |
 | 2026-11-30 | T03 | Audit chỉ đọc `kitvision-data`, xác nhận split Physics đã duyệt và kiểm kê Material, CAD, real, checkpoint theo revision. Đọc toàn văn LICENSE và cập nhật mục 3 của PLAN | Chờ đối chiếu class ID và ngày đổi kỳ billing | $0 compute |
 | 2026-11-30 | T03 | Xác minh blob của bảng class Real, đối chiếu metadata hai checkpoint và xem box ID 12–13. Chủ repo duyệt ghi ID 12 theo checkpoint và kiểm thử script ở chế độ chỉ đọc | Chờ ngày đổi kỳ billing | $0 compute |
 | 2026-11-30 | T03 | Chủ repo duyệt lưu bản gốc `classes.txt` của Real dưới `partcheck/<revision>/`. Đã đọc lại và xác minh Git blob hash | Chờ ngày đổi kỳ billing | $0 compute |
