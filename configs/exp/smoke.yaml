@@ -1,0 +1,11 @@
+name: smoke
+data: material
+model: yolo11s.pt
+imgsz: 640
+batch: 32
+epochs: 1
+patience: 15
+optimizer: SGD
+lr0: 0.01
+seed: 0
+fraction: 0.05
