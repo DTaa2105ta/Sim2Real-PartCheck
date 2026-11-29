@@ -205,3 +205,6 @@ Cuối session: thêm một dòng nhật ký (ngày, issue, đã làm gì, còn 
 | Ngày | Issue | Đã làm | Còn lại / vướng | Modal đã chi |
 | --- | --- | --- | --- | --- |
 | 2026-11-30 | (khởi tạo) | AGENTS.md, PLAN.md, HANDOFF.md, backlog issue. Chưa có code | Bắt đầu T01 | $0 theo dự án này |
+| 2026-11-30 | T01 | Tạo khung repo, pin tooling, bỏ qua `secret/`. Clone sạch chạy được `make setup` và `make check`. Lỗi lint thử nghiệm trả mã 2 và đã hoàn tác | Chủ repo duyệt nhánh `t01-repo-tooling` | $0 |
+| 2026-11-30 | T01 | Chuyển `make setup` sang `uv venv` và `uv pip install`. Clone sạch chạy `make setup` hai lần, cài đúng `requirements.lock` và chạy được `make check` | Chủ repo duyệt nhánh `t01-repo-tooling` | $0 |
+| 2026-11-30 | T01 | Thay `requirements.lock` bằng `uv.lock` theo yêu cầu của chủ repo. `uv lock --check`, `make setup` và `make check` đều đạt trên clone sạch | Chủ repo duyệt nhánh `t01-repo-tooling` | $0 |
