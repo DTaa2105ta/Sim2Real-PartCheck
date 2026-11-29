@@ -2,7 +2,7 @@ UV ?= uv
 PYTHON ?= 3.11
 VENV_PYTHON := .venv/bin/python
 
-.PHONY: setup check fetch-data
+.PHONY: setup check fetch-data data
 
 setup:
 	$(UV) sync --locked --python $(PYTHON)
@@ -16,3 +16,6 @@ check:
 
 fetch-data:
 	$(UV) run --locked --with modal==1.6.4 modal run train_modal.py::fetch_data
+
+data:
+	$(UV) run --locked --with modal==1.6.4 modal run train_modal.py::prepare_data
