@@ -1,0 +1,207 @@
+# HANDOFF: Sim2Real-PartCheck
+
+File này giúp một session mới (người hoặc Codex) nắm lại dự án. Luật làm việc: [AGENTS.md](AGENTS.md). Flow, task, ngân sách: [PLAN.md](PLAN.md).
+
+## 1. Dự án trong 5 dòng
+
+- Train YOLO11 phát hiện 32 linh kiện cơ khí **chỉ bằng ảnh synthetic** (dataset I-AsSET).
+- Đo khoảng cách sim-to-real trên 508 ảnh real, tách theo 4 scene.
+- Serve model qua FastAPI; pipeline và deploy chạy bằng `make`.
+- Demo định vị linh kiện trong Gazebo + ROS 2 bằng package có sẵn. Không dùng thiết bị vật lý nào.
+- Mục tiêu: portfolio cho vị trí AI/Computer Vision Engineer (Junior) tại Denso.
+
+## 2. Kiến trúc
+
+```mermaid
+flowchart LR
+  HF["I-AsSET trên Hugging Face"] --> VOL[("Modal volume kitvision-data")]
+  VOL --> PREP["prepare.py: data YAML + kiểm tra"]
+  PREP --> TRAIN["train_modal.py: Ultralytics trên GPU"]
+  TRAIN --> RUNS[("volume partcheck-runs")]
+  RUNS --> EVAL["evaluate.py: report JSON"]
+  RUNS --> ONNX["best.onnx"]
+  ONNX --> API["api.py: FastAPI trong Docker"]
+  ONNX --> YR["yolo_ros trong container sim"]
+  GZ["Gazebo: bàn, linh kiện, camera RGB-D"] --> BR["ros_gz_bridge"]
+  BR --> YR
+  YR --> D3["topic /yolo/cam0/detections_3d"]
+  D3 --> ES["eval_sim.py"]
+  GZ -. "pose trong world SDF" .-> ES
+```
+
+Hai đường dùng chung một file `best.onnx`: API và sim. **API không nằm trong vòng lặp sim.**
+
+## 3. Cấu trúc repo
+
+```
+Sim2Real-PartCheck/
+  AGENTS.md  PLAN.md  HANDOFF.md  README.md
+  Makefile  pyproject.toml  requirements.lock  .gitignore
+  Dockerfile  Dockerfile.sim  compose.yaml
+  train_modal.py              # mọi Modal function: fetch, prepare, train, eval
+  configs/
+    modal.yaml                # volume, revision dataset
+    data/                     # data YAML, classes.yaml
+    exp/                      # smoke, m0, e1..e5, r1, r2
+  src/partcheck/              # __init__.py config.py prepare.py evaluate.py api.py
+  tests/                      # test_config.py test_data.py test_api.py fixtures/
+  sim/
+    worlds/  models/  config/ # SDF, bridge.yaml, yolo.yaml
+    sim.launch.py  eval_sim.py
+  results/                    # report JSON do script sinh, data_audit.md (commit được)
+```
+
+## 4. Cấu hình sim đã thiết kế (chưa chạy thử)
+
+Camera: 960×720, horizontal FOV 60°, pose trong SDF `0 0 0.45 0 1.5708 1.5708` (cao 0.45 m, nhìn thẳng xuống). Sensor `rgbd_camera`, topic Gazebo `rgbd_camera`. World cần plugin sensors (xem `sensors_demo.sdf` trong ros_gz_sim_demos). Gốc frame `table` ở tâm mặt bàn, trùng gốc world.
+
+Static TF `table` → `camera_optical_frame`: z = 0.45, roll = π (đã kiểm bằng phép nhân ma trận cho pose ở trên).
+
+`sim/config/bridge.yaml`:
+
+```yaml
+- ros_topic_name: "/camera/image_raw"
+  gz_topic_name: "/rgbd_camera/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  frame_id: "camera_optical_frame"
+- ros_topic_name: "/camera/depth"
+  gz_topic_name: "/rgbd_camera/depth_image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  frame_id: "camera_optical_frame"
+- ros_topic_name: "/camera/camera_info"
+  gz_topic_name: "/rgbd_camera/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "gz.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+  frame_id: "camera_optical_frame"
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+```
+
+`sim/config/yolo.yaml`:
+
+```yaml
+/yolo/yolo_node:
+  ros__parameters:
+    use_sim_time: true
+    plugins: ["detection", "detection3d", "debug"]
+    cameras: ["cam0"]
+    cam0:
+      rgb:
+        topic: /camera/image_raw
+        reliability: 1
+      depth:
+        topic: /camera/depth
+        info_topic: /camera/camera_info
+        reliability: 1
+    detection:
+      plugin: yolo_ros/DetectionPlugin
+      model:
+        path: /models/best.onnx
+      inference:
+        threshold: 0.5
+        iou: 0.45
+    detection3d:
+      plugin: yolo_ros/Detect3DPlugin
+      target_frame: table
+    debug:
+      plugin: yolo_ros/DebugPlugin
+```
+
+Build `yolo_ros` (một lần):
+
+```bash
+git clone https://github.com/mgonzs13/yolo_ros.git && cd yolo_ros
+git checkout 3fa2c094b6671fa07965415973dc62c6832ff9b1
+docker build --build-arg ROS_DISTRO=jazzy -t yolo_ros:jazzy .
+# Dockerfile.sim: FROM yolo_ros:jazzy, cài ros-jazzy-ros-gz và ros-jazzy-rviz2
+```
+
+Lấy kết quả: `ros2 topic echo --once --full-length /yolo/cam0/detections_3d`.
+
+## 5. Quyết định đã chốt
+
+| # | Quyết định | Lý do |
+| --- | --- | --- |
+| D1 | 2D detection 32 class, train không dùng ảnh real | Trọng tâm sim-to-real, khớp JD, đủ nhỏ cho fresher |
+| D2 | Ultralytics YOLO11, không viết training loop | Docs tốt, cấu hình được. Weight theo AGPL-3.0 |
+| D3 | Train trên `4k_Material_Randomized` và `4K_Physics_Intrinsics_RGB_Exp`; không dùng `4K_Baseline` | Giữ ablation đã thiết kế; cả hai có checkpoint tác giả để đối chiếu. Chốt 30/11 |
+| D4 | `real_dev` = scene 01, `real_test` = scene 02–04 | Chia theo thư mục, không cần code sampling, ảnh cùng scene không lọt sang hai tập. Đổi lại dev chỉ đại diện một điều kiện chụp |
+| D5 | `optimizer=SGD lr0=0.01` cố định | `optimizer=auto` bỏ qua `lr0` và chọn optimizer theo số iteration, làm lẫn biến |
+| D6 | Không dùng `time=` để chặn chi phí | Nó ghi đè `epochs`, các run không còn so được |
+| D7 | Train trên Modal, tổng khoảng $40 | $30 credit + $10 tự trả |
+| D8 | Gazebo Harmonic + ROS 2 Jazzy, không Isaac | Isaac Sim cần tối thiểu RTX 4080 16 GB; laptop giả định RTX 3060 6 GB |
+| D9 | Dùng `yolo_ros`, không viết node ROS | Ít code. Đổi lại API không nằm trong vòng lặp sim |
+| D10 | Sim chỉ chấm vị trí XY | Đọc source: ngưỡng lọc depth tối thiểu 6–8 cm nên Z bị trộn mặt bàn (suy luận, chưa chạy) |
+| D11 | CI/CD bằng Makefile + Docker, không GitHub Actions | Chủ repo chốt 30/11 |
+| D12 | Chỉ ba file unit test cho ba critical path | Giảm code phải maintain và bề mặt cho code AI kém chất lượng |
+| D13 | Không thiết bị vật lý | Camera, bàn, linh kiện đều giả lập; 508 ảnh real là file tải về |
+| D14 | Đọc data từ volume cũ `kitvision-data`, ghi run vào `partcheck-runs` | Không phải upload lại. Dự án `kitvision` cũ đã bỏ vì fail, nên phần `prepared` của nó không được tin cậy khi chưa audit |
+
+## 6. Đã biết và chưa biết
+
+**Đã thấy trong manifest volume (29/11/2026 17:26 UTC):** real đủ 101, 67, 100, 240 ảnh kèm nhãn; Physics 3.999 ảnh; có 2 checkpoint; không thấy `4k_Material_Randomized` và CAD. Manifest được gửi bị cắt ở cuối.
+
+**Chưa kiểm chứng:**
+
+- Layout, split train/val, độ phân giải, revision của data trong volume (T03).
+- Vì sao Physics có 3.999 ảnh trong khi dataset card ghi 4.000 mỗi bộ (T03).
+- Dòng 92.5 trong paper có đúng là bộ Physics không (T07).
+- Tốc độ train và chi phí thật (T08).
+- Build `yolo_ros` với `ROS_DISTRO=jazzy`; render Gazebo trong Docker hoặc WSL2; encoding depth (T11, T12).
+- Định dạng, đơn vị CAD; điều khoản LICENSE của I-AsSET (T03, T04).
+- Detector có chạy được trên ảnh Gazebo không (T16). Đây là rủi ro lớn nhất.
+
+## 7. Bẫy đã biết
+
+- Class id phải cùng thứ tự giữa synthetic, real và checkpoint. Sai thì mọi số phía sau sai.
+- AP theo class của Ultralytics chỉ gồm class xuất hiện: map bằng `ap_class_index`.
+- `yolo.yaml`: không viết list rỗng trên Jazzy; không khai `model.repo`, nếu khai package ưu tiên tải model từ Hugging Face thay cho file local.
+- Export ONNX đúng imgsz của model (E4 là 960).
+- Mesh: kiểm mm hay m; gốc mesh ở tâm linh kiện; `<static>true</static>`.
+- Bridge `/clock` và bật `use_sim_time` cho mọi node, kể cả RViz.
+- Modal có thể preempt: checkpoint phải nằm trên Volume.
+
+## 8. Glossary
+
+| Thuật ngữ | Nghĩa trong dự án |
+| --- | --- |
+| Sim-to-real | Train trên ảnh synthetic, đo trên ảnh real |
+| Sim-to-sim | Train synthetic, đo trong Gazebo. Chỉ chứng minh tích hợp |
+| Domain randomization | Thay đổi ngẫu nhiên material, ánh sáng, vật lý khi render |
+| I-AsSET | Dataset `moiaraya/I-AsSET` đi kèm paper SynthRender (arXiv 2602.21141) |
+| `real_dev` / `real_test` / `real_full` | 101 ảnh chọn config / 407 ảnh báo cáo / 508 ảnh đối chiếu checkpoint tác giả |
+| `val-syn` | Phần val của bộ synthetic, dùng cho early stopping |
+| `mAP50`, `mAP50-95` | Mean average precision ở IoU 0.5, và trung bình IoU 0.5–0.95 |
+| E0 | Chấm checkpoint tác giả để kiểm harness |
+| M0 | Run hiệu chuẩn chi phí và thử resume trên Modal |
+| E1–E5 | Thí nghiệm train, xem PLAN.md |
+| R1, R2 | Hai seed thêm cho config thắng ở 640 |
+| Gate | Điều kiện phải đạt mới đi tiếp |
+| SDF, world | Định dạng mô tả model và cảnh của Gazebo |
+| TF, optical frame | Cây toạ độ ROS; optical frame có z ra trước, x sang phải, y xuống |
+| Smoke test | Kiểm nhanh service vừa deploy còn trả đúng contract |
+| Leakage | Thông tin tập test ảnh hưởng tới lựa chọn model |
+
+## 9. Giữ context qua các session
+
+Đầu session:
+
+1. Đọc AGENTS.md, file này, PLAN.md.
+2. Đọc dòng cuối của nhật ký bên dưới và danh sách issue đang mở.
+3. Chọn issue có số nhỏ nhất mà mọi phụ thuộc đã đóng.
+
+Cuối session: thêm một dòng nhật ký (ngày, issue, đã làm gì, còn gì, chi phí Modal đã dùng). Không viết lại dòng cũ. Quyết định mới: hỏi chủ repo, rồi chủ repo thêm vào mục 5.
+
+## 10. Nhật ký trạng thái
+
+| Ngày | Issue | Đã làm | Còn lại / vướng | Modal đã chi |
+| --- | --- | --- | --- | --- |
+| 2026-11-30 | (khởi tạo) | AGENTS.md, PLAN.md, HANDOFF.md, backlog issue. Chưa có code | Bắt đầu T01 | $0 theo dự án này |
