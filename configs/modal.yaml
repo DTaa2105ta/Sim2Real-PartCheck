@@ -1,3 +1,3 @@
 data_volume: kitvision-data
 runs_volume: partcheck-runs
-iasset_revision: null
+iasset_revision: a08772fcac621e77d8ae8e2fc57081fa9332a0c0
