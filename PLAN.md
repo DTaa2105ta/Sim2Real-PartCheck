@@ -38,35 +38,35 @@ Nguồn: [moiaraya/I-AsSET](https://huggingface.co/datasets/moiaraya/I-AsSET) tr
 
 ### 3.1 Volume `kitvision-data` hiện có
 
-Theo manifest chủ repo gửi (quan sát lúc 2026-11-29 17:26 UTC, bị cắt ở cuối). Chưa audit trực tiếp.
+Ảnh gốc ở `/iris_raw`. Dữ liệu Physics đã được đối chiếu với cây file trong cache của revision `95198878473cd9178edd27f93a0a2a6309017f34`. Chi tiết kiểm tra ở [results/data_audit.md](results/data_audit.md).
 
 | Nhóm (phần raw) | Ảnh | File nhãn | Dung lượng ảnh | Dùng? |
 | --- | --- | --- | --- | --- |
-| `real/01_control_lighting` | 101 | 101 | 156 MB | Có, sau T03 |
-| `real/02_sunlight_window` | 67 | 67 | 106 MB | Có, sau T03 |
-| `real/03_floor_backgrounds` | 100 | 100 | 192 MB | Có, sau T03 |
-| `real/04_robot_scene` | 240 | 240 | 386 MB | Có, sau T03 |
-| `synthetic/4K_Physics_Intrinsics_RGB_Exp` | 3.999 | 3.999 | 5.78 GB | T03 quyết định dùng lại hay tải lại |
-| `synthetic/4K_Baseline` | 3.999 | 4.001 | 6.95 GB | **Không dùng** |
+| `Real_Test_Set`, scene `01_control_lighting` | 101 | 101 | 156 MB | Có, sau T03 |
+| `Real_Test_Set`, scene `02_sunlight_window` | 67 | 67 | 106 MB | Có, sau T03 |
+| `Real_Test_Set`, scene `03_floor_backgrounds` | 100 | 100 | 192 MB | Có, sau T03 |
+| `Real_Test_Set`, scene `04_robot_scene` | 240 | 240 | 386 MB | Có, sau T03 |
+| `Synthetic_Train_Sets/4K_Physics_Intrinsics_RGB_Exp` | 3.999 | 3.999 | 5.78 GB | Dùng lại split 3.199 train + 800 val đã duyệt |
+| `Synthetic_Train_Sets/4K_Baseline` | 3.999 | 4.001 | 6.95 GB | **Không dùng** |
 | `Checkpoints` | 2 file | | 81 MB | Có, cho E0 |
 | `4k_Material_Randomized` | **thiếu** | | | Tải ở T04 |
 | `Assets/CADs` | **thiếu** | | | Tải ở T04 |
 
-Phần `prepared` trong volume (dung lượng ảnh nhỏ hơn nhiều so với raw) do dự án `kitvision` cũ tạo. Dự án đó đã bỏ, nên mặc định **không dùng**; PartCheck sinh data YAML trỏ vào ảnh gốc.
+Phần prepared ở `/iris_small` do dự án `kitvision` cũ tạo. PartCheck sinh data YAML trỏ vào ảnh gốc ở `/iris_raw`.
 
 ### 3.2 Split
 
 | Split | Nguồn | Số ảnh kỳ vọng | Dùng để |
 | --- | --- | --- | --- |
 | train `material` | `4k_Material_Randomized` train | 3.200 | E1 |
-| train `physics` | `4K_Physics_Intrinsics_RGB_Exp` train | 3.200 | E2 |
-| train `combined` | cả hai | 6.400 | E3 |
+| train `physics` | `4K_Physics_Intrinsics_RGB_Exp` train | 3.199 | E2 |
+| train `combined` | cả hai | 6.399 | E3 |
 | `val-syn` | val của bộ đang train | 800 mỗi bộ | Early stopping |
 | `real_dev` | scene 01 | 101 | Chọn data và model |
 | `real_test` | scene 02, 03, 04 | 407 | Chỉ báo cáo |
 | `real_full` | scene 01–04 | 508 | E0 |
 
-Số synthetic là theo dataset card (4.000 mỗi bộ); số thật chốt ở T03 và T04.
+Cây file của revision đã duyệt có 3.199 train và 800 val cho Physics, 3.200 train và 800 val cho Material. T04 kiểm lại Material sau khi tải.
 
 ### 3.3 Luật data
 

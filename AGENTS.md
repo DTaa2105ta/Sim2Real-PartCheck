@@ -10,7 +10,7 @@ Khi các file mâu thuẫn: AGENTS.md (luật) → PLAN.md (flow) → issue → 
 
 | Đường dẫn | Quyền của Codex |
 | --- | --- |
-| `configs/**`, `Makefile`, `pyproject.toml`, `requirements.lock`, `.gitignore` | Viết, trong phạm vi issue |
+| `configs/**`, `Makefile`, `pyproject.toml`, `uv.lock`, `.gitignore` | Viết, trong phạm vi issue |
 | `Dockerfile`, `Dockerfile.sim`, `compose.yaml` | Viết, trong phạm vi issue |
 | `sim/worlds/**`, `sim/models/**`, `sim/config/**`, `sim/sim.launch.py` | Viết, trong phạm vi issue |
 | `README.md` | Viết nháp; số liệu và kết luận do chủ repo viết |
