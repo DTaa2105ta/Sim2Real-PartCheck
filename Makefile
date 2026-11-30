@@ -2,7 +2,7 @@ UV ?= uv
 PYTHON ?= 3.11
 VENV_PYTHON := .venv/bin/python
 
-.PHONY: setup check fetch-data data train
+.PHONY: setup check fetch-data data train eval
 
 setup:
 	$(UV) sync --locked --python $(PYTHON)
@@ -24,3 +24,8 @@ train: check
 	$(UV) run --locked --with modal==1.6.4 modal run train_modal.py::train_model \
 		--exp "$(EXP)" --gpu "$(GPU)" --timeout "$(TIMEOUT)" --run "$(RUN)" \
 		$(if $(filter 1,$(RESUME)),--resume)
+
+eval:
+	$(UV) run --locked --with modal==1.6.4 modal run train_modal.py::eval_model \
+		--exp "$(EXP)" --split "$(SPLIT)" --model-format "$(FORMAT)" \
+		--model "$(MODEL)" --imgsz "$(or $(IMGSZ),0)"
