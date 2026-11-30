@@ -95,19 +95,31 @@ Metric: `mAP50`, `mAP50-95`, AP từng class, kết quả từng scene, speed c�
 
 ## 5. Ngân sách Modal: khoảng $40 ($30 credit + $10)
 
-Giá tra ngày 29/11/2026: L4 với 8 core và 24 GiB khoảng $1.37 mỗi giờ, T4 khoảng $1.16. Giờ là **ước tính, chưa đo**.
+Giá tra ngày 29/11/2026: L4 với 8 core và 24 GiB khoảng $1.37 mỗi giờ, T4 khoảng $1.16. Bảng dưới là dự toán cập nhật từ M0.
+
+M0 (30/11/2026, `material`, imgsz 640, batch 32) dùng epoch 2 và 3 để ước tính chi phí train ổn định:
+
+| GPU | Epoch 2 (giây) | Epoch 3 (giây) | Trung bình (giây) | USD/epoch ước tính | Usage cả lượt |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [L4](https://modal.com/apps/dinhthanh21052003/main/ap-2nOb7ifJcjWsDcwpHs6TQO) | 31.55 | 30.61 | 31.08 | $0.01181 | $0.13958 |
+| [T4](https://modal.com/apps/dinhthanh21052003/main/ap-jf3TSjhWl9e11ryA0mic8u) | 41.13 | 40.22 | 40.68 | $0.01310 | $0.06525 |
+
+Chọn L4 cho các run 640 theo chi phí mỗi epoch. Lượt T4 quét val trong 6.9 giây, lượt L4 mất 200 giây. Tính E1 từ 363.05 giây thực thi L4, trừ 100.50 giây train 3 epoch đã ghi, rồi cộng epoch đầu 38.33 giây và 49 × 31.08 giây. E2 giả định cùng tốc độ, E3 lấy gấp đôi theo số ảnh. R1/R2 dự trù cả hai run theo trường hợp data combined. Giữ dự toán các run 960 cho tới khi có số đo ở kích thước đó.
+
+Chi phí M0 đã đối soát theo App ID là khoảng $0.48, gồm $0.17208 từ lượt L4 dừng trước epoch 1 và khoảng $0.10 cho hai lượt thử ngắt, resume trên T4. Lượt thử xác nhận `last.pt` đã nằm trên Volume sau epoch 1 và lượt gọi mới train tiếp từ epoch 2 đến 3. Lượt E0 chưa tính vào số thực chi này.
 
 | Ưu tiên | Run | Giờ | Chi phí | Timeout |
 | --- | --- | --- | --- | --- |
 | P0 | M0 (gồm E0, thử resume) | 0.5 | $0.68 | 0.8 h |
-| P0 | E1 | 0.9 | $1.25 | 1.4 h |
-| P0 | E2 | 0.9 | $1.25 | 1.4 h |
-| P0 | E3 | 1.75 | $2.39 | 2.6 h |
+| P0 | E1 | 0.51 | $0.69 | 1.4 h |
+| P0 | E2 | 0.51 | $0.69 | 1.4 h |
+| P0 | E3 | 1.01 | $1.39 | 2.6 h |
 | P1 | E4 | 3.4 | $4.67 | 5.1 h |
-| P2 | R1, R2 | 3.5 | $4.79 | 2.6 h mỗi run |
+| P2 | R1, R2 | 2.03 | $2.77 | 2.6 h mỗi run |
 | P3 | E5 | 5.6 | $7.72 | 8.5 h |
-| | **Tổng** | 16.6 | **$22.8** | |
-| | Dự phòng | | $17.2 | |
+| | **P0–P2** | 7.96 | **$10.89** | |
+| | **Tổng** | 13.56 | **$18.61** | |
+| | Dự phòng | | $21.39 | |
 
 Smoke run, đánh giá và tải data chưa tính trong bảng; ghi chi phí thật khi chạy.
 
