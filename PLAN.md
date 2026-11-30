@@ -133,6 +133,21 @@ Smoke run, đánh giá và tải data chưa tính trong bảng; ghi chi phí th�
 | Hết credit hoặc chạm limit | Tải checkpoint; chạy phần thiếu của E1–E3 trên RTX 3060 hoặc Colab |
 | Phải đổi máy giữa một nhóm so sánh | Chạy lại cả nhóm cùng batch, hoặc ghi rõ khác cấu hình |
 
+### Kết quả và thực chi T10 (2026-11-30)
+
+Cả ba run dùng T4, YOLO11s, imgsz 640, batch 32, seed 0 và hoàn tất 50 epoch. Chấm `best.pt` trên cùng 101 ảnh `real_dev`. Tổng phí pipeline gồm data, train và eval theo Modal Billing.
+
+| Run | Data | Batch mỗi epoch | mAP50 (%) | mAP50-95 (%) | Train (USD) | Cả pipeline (USD) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [E1](results/e1/real_dev_pt.json) | `material` | 100 | 82,93 | 70,41 | [0,72032](https://modal.com/apps/dinhthanh21052003/main/ap-UhvpYnp60v7virQev1Xa5B) | 0,72414 |
+| [E2](results/e2/real_dev_pt.json) | `physics` | 100 | 85,68 | 72,79 | [0,77860](https://modal.com/apps/dinhthanh21052003/main/ap-LwxtpPQebVJOSMGTjc0mwB) | 0,78176 |
+| [E3](results/e3/real_dev_pt.json) | `combined` | 200 | 89,36 | **77,05** | [2,11560](https://modal.com/apps/dinhthanh21052003/main/ap-vJaSoQGKzD5dq2Byt3s7Qn) | 2,12006 |
+| **Tổng** | | | | | **3,61452** | **3,62596** |
+
+E3 có 10.000 batch train, gấp đôi 5.000 của mỗi run E1/E2. E3 thắng trên `real_dev` và đạt gate `mAP50` 80%. Cả ba run đạt `mAP50-95` synthetic validation cao nhất quan sát được ở epoch 50.
+
+E3 mất 17:54 quét train và 3:44 quét validation trong container. Chi phí train E3 trên T4 cao hơn 52,2% so với dự toán gốc $1,39 trong bảng trên dành cho L4. Tính lại ngân sách trước khi mở run mới theo guardrail.
+
 ## 6. CI/CD (bắt buộc, chạy bằng `make`, không GitHub Actions)
 
 | Target | Làm gì | Có từ |
