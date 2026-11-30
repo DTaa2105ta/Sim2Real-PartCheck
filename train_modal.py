@@ -10,7 +10,8 @@ import modal
 import yaml
 
 from partcheck.config import ExperimentConfig, ModalConfig
-from partcheck.prepare import prepare
+from partcheck.evaluate import evaluate, write_report
+from partcheck.prepare import SCENES, prepare
 
 REPO = "moiaraya/I-AsSET"
 MATERIAL = "Synthetic_Train_Sets/Additive_Ablation_Study/4k_Material_Randomized/yolo"
@@ -162,12 +163,14 @@ def prepare_data() -> None:
     print(f"Validated image counts: {counts}")
 
 
-def _stage_training_data(data: Path, scratch: Path) -> Path:
+def _stage_dataset(
+    data: Path, scratch: Path, splits: tuple[str, ...] = ("train", "val")
+) -> Path:
     """Keep Ultralytics label cache files on writable container storage."""
     from ultralytics.data.utils import IMG_FORMATS
 
     spec = yaml.safe_load(data.read_text(encoding="utf-8"))
-    for split in ("train", "val"):
+    for split in splits:
         images = []
         for index, source in enumerate(spec[split]):
             source_images = Path(source)
@@ -239,7 +242,7 @@ def train_remote(options: dict, run: str, resume: bool) -> None:
     with TemporaryDirectory() as scratch:
         stage = Path(scratch) / revision
         stage.mkdir()
-        staged = str(_stage_training_data(data, stage))
+        staged = str(_stage_dataset(data, stage))
         if last.is_file():
             # Each attempt needs its own staged dataset, including on resume.
             YOLO(str(last)).train(resume=str(last), data=staged, device=0)
@@ -275,3 +278,76 @@ def train_model(
     train_remote.with_options(gpu=gpu, timeout=timeout).remote(
         experiment.model_dump(), run, resume
     )
+
+
+eval_app = modal.App("partcheck-evaluate")
+eval_image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .apt_install("libgl1", "libglib2.0-0")
+    .pip_install(
+        "torch==2.7.1+cpu",
+        "torchvision==0.22.1+cpu",
+        index_url="https://download.pytorch.org/whl/cpu",
+    )
+    .pip_install(
+        "ultralytics==8.4.221",
+        "onnxruntime==1.24.4",
+        "pydantic==2.14.4",
+        "pyyaml==6.0.4",
+    )
+    .add_local_python_source("partcheck")
+    .add_local_file(config_path, REMOTE_CONFIG)
+)
+
+
+@eval_app.function(
+    image=eval_image,
+    volumes={
+        str(MOUNT): data_volume.with_mount_options(read_only=True),
+        str(RUNS_MOUNT): runs_volume.with_mount_options(read_only=True),
+    },
+    cpu=8.0,
+    memory=8192,
+    timeout=15 * 60,
+)
+def evaluate_remote(model: str, dataset: str, imgsz: int) -> bytes:
+    """Run the same evaluator on Modal and return the report to the caller."""
+    revision = config.iasset_revision
+    if not revision:
+        raise ValueError("Set iasset_revision in configs/modal.yaml")
+    model_path = Path(model)
+    if not model_path.is_file():
+        raise FileNotFoundError(f"Missing model: {model_path}")
+    if imgsz == 0:
+        args = model_path.parents[1] / "args.yaml"
+        imgsz = yaml.safe_load(args.read_text(encoding="utf-8"))["imgsz"]
+    data = MOUNT / "partcheck" / "iasset" / revision / "yolo" / f"{dataset}.yaml"
+    with TemporaryDirectory() as scratch:
+        data = _stage_dataset(data, Path(scratch), ("val",))
+        report = Path(scratch) / "report.json"
+        evaluate(model_path, data, imgsz, report, revision, device="cpu")
+        return report.read_bytes()
+
+
+@eval_app.local_entrypoint()
+def eval_model(
+    exp: str, split: str, model_format: str, model: str = "", imgsz: int = 0
+) -> None:
+    """Resolve make eval arguments and save the returned JSON locally."""
+    if not all(
+        re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name) for name in (exp, split)
+    ):
+        raise ValueError("Set EXP and SPLIT to simple names")
+    if model_format not in {"pt", "onnx"}:
+        raise ValueError("Set FORMAT to pt or onnx")
+    if model and (not Path(model).is_absolute() or imgsz <= 0):
+        raise ValueError("MODEL requires an absolute Modal path and a positive IMGSZ")
+    if imgsz < 0:
+        raise ValueError("Set IMGSZ to a positive image size")
+    model = model or str(RUNS_MOUNT / exp / "weights" / f"best.{model_format}")
+    if Path(model).suffix != f".{model_format}":
+        raise ValueError("MODEL extension must match FORMAT")
+    dataset = next((scene for scene in SCENES if split == f"scene_{scene[:2]}"), split)
+    contents = evaluate_remote.remote(model, dataset, imgsz)
+    logging.basicConfig(level=logging.INFO)
+    write_report(Path("results") / exp / f"{split}_{model_format}.json", contents)
