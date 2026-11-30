@@ -2,12 +2,21 @@ from math import pi
 from pathlib import Path
 
 from launch import LaunchDescription
-from launch.actions import ExecuteProcess, Shutdown
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    IncludeLaunchDescription,
+    Shutdown,
+)
+from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description() -> LaunchDescription:
-    """Start Gazebo's camera, the ROS bridge, and the camera transform."""
+    """Start the simulated camera and optionally run YOLO on its images."""
     sim_dir = Path(__file__).resolve().parent
     world = str(sim_dir / "worlds/layout00.sdf")
     bridge_config = {"config_file": str(sim_dir / "config/bridge.yaml")}
@@ -17,6 +26,7 @@ def generate_launch_description() -> LaunchDescription:
     tf_frames = ["--frame-id", "table", "--child-frame-id", "camera_optical_frame"]
     return LaunchDescription(
         [
+            DeclareLaunchArgument("detect", default_value="false"),
             ExecuteProcess(
                 cmd=["gz", "sim", "-r", "-s", "--headless-rendering", world],
                 output="screen",
@@ -32,6 +42,17 @@ def generate_launch_description() -> LaunchDescription:
                 executable="static_transform_publisher",
                 parameters=[sim_time],
                 arguments=tf_pose + tf_frames,
+            ),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    PathJoinSubstitution(
+                        [FindPackageShare("yolo_bringup"), "launch", "yolo.launch.py"]
+                    )
+                ),
+                launch_arguments={
+                    "params_file": str(sim_dir / "config/yolo.yaml")
+                }.items(),
+                condition=IfCondition(LaunchConfiguration("detect")),
             ),
         ]
     )

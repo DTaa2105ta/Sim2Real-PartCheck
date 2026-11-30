@@ -47,3 +47,42 @@ docker exec -it partcheck-sim bash -ec 'source /root/ros2_ws/install/setup.bash;
 Trong RViz, đặt **Fixed Frame** thành `table`. Bấm **Add → Image** hai lần và chọn `/camera/image_raw` cho RGB, `/camera/depth` cho depth. Bật **Normalize Range** ở display depth để dễ thấy chênh lệch độ sâu. Giá trị encoding đọc từ `/camera/depth` bằng `ros2 topic echo --once --field encoding /camera/depth` là `32FC1`.
 
 Nhấn `Ctrl+C` ở terminal `make sim` để dừng phiên mô phỏng.
+
+## T12 · Kiểm tra YOLO và đầu ra 3D
+
+Từ thư mục repo, dùng image đã build ở T11. Export YOLO11n pretrained trên COCO bằng CPU, giữ weight ngoài Git và ghi checksum để nhận diện đúng file đã chạy. [Issue T12](https://github.com/DTaa2105ta/Sim2Real-PartCheck/issues/12) · [Exporter Ultralytics 8.4.221](https://github.com/ultralytics/ultralytics/blob/v8.4.221/ultralytics/engine/exporter.py)
+
+```bash
+t12_dir=$(mktemp -d)
+printf 'T12 artifacts: %s\n' "$t12_dir"
+(
+  cd "$t12_dir" || exit 1
+  uv run --python 3.11 --index https://download.pytorch.org/whl/cpu \
+    --index-strategy unsafe-first-match --with 'torch==2.7.1+cpu' \
+    --with 'torchvision==0.22.1+cpu' --with 'ultralytics==8.4.221' \
+    --with 'onnx==1.20.1' yolo export model=yolo11n.pt format=onnx \
+    opset=12 device=cpu imgsz=640 simplify=False &&
+  sha256sum yolo11n.pt yolo11n.onnx
+) &&
+make check &&
+make sim SIM_CONTAINER=partcheck-t12 SIM_MODEL="$t12_dir/yolo11n.onnx"
+```
+
+`SIM_MODEL` mount ONNX chỉ đọc tại `/models/best.onnx` và bật YOLO. Trong log, kiểm tra `Using execution provider: cpu` và `First inference completed`. Với ONNX này, log có thể báo lấy kích thước tĩnh 640×640 từ model.
+
+Trong terminal thứ hai, đặt `t12_dir` bằng đường dẫn đã in ở trên rồi lấy mẫu ROS. Dấu `>` ghi output ra máy host.
+
+```bash
+t12_ros() {
+  docker exec partcheck-t12 bash -ec 'source /root/ros2_ws/install/setup.bash; exec ros2 "$@"' _ "$@"
+}
+t12_ros lifecycle get /yolo/yolo_node
+t12_ros topic list -t
+t12_ros topic echo --once --timeout 15 /yolo/cam0/debug_image --field header
+t12_ros topic echo --once --full-length --timeout 15 /yolo/cam0/detections_3d \
+  > "$t12_dir/layout00-detections-3d.yaml"
+t12_ros topic echo --once --full-length --timeout 15 /yolo/cam0/detections
+cat "$t12_dir/layout00-detections-3d.yaml"
+```
+
+Kiểm tra node ở trạng thái `active`, topic `debug_image` trả header và file YAML chứa message 3D. Với hai khối hộp của `layout00`, có thể nhận `detections: []`. Nếu cần xác định detector có thấy vật hay không, lấy thêm mẫu ở `/yolo/cam0/detections`. Một box 3D hợp lệ có `bbox3d.frame_id: table`, còn header của mảng mang frame ảnh `camera_optical_frame`. [Plugin 3D tại commit đã pin](https://github.com/mgonzs13/yolo_ros/blob/3fa2c094b6671fa07965415973dc62c6832ff9b1/yolo_ros/src/plugins/detect_3d_plugin.cpp)
