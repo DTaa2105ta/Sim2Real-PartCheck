@@ -6,10 +6,33 @@ build-backend = "setuptools.build_meta"
 name = "partcheck"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2,<3", "pyyaml>=6,<7"]
+dependencies = [
+    "fastapi==0.164.0",
+    "pillow>=11,<13",
+    "pydantic>=2,<3",
+    "python-multipart>=0.0.22,<1",
+    "pyyaml>=6,<7",
+]
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = ["httpx>=0.28,<1", "pytest", "ruff"]
+serve = [
+    "onnx==1.23.2",
+    "onnxruntime==1.24.4",
+    "torch==2.7.1",
+    "torchvision==0.22.1",
+    "ultralytics==8.4.221",
+    "uvicorn>=0.34,<1",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }
+torchvision = { index = "pytorch-cpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.setuptools.packages.find]
 where = ["src"]
