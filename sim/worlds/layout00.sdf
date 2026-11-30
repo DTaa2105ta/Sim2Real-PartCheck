@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <world name="layout00">
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <light name="overhead" type="directional">
+      <direction>0.2 0.3 -1</direction>
+    </light>
+    <model name="table">
+      <static>true</static>
+      <link name="surface">
+        <!-- The world origin is at the center of the top face. -->
+        <pose>0 0 -0.025 0 0 0</pose>
+        <collision name="collision"><geometry><box><size>0.65 0.5 0.05</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.65 0.5 0.05</size></box></geometry></visual>
+      </link>
+      <link name="red_box">
+        <pose>-0.13 0.05 0.03 0 0 0</pose>
+        <collision name="collision"><geometry><box><size>0.10 0.07 0.06</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>0.10 0.07 0.06</size></box></geometry>
+          <material><ambient>0.7 0.1 0.1 1</ambient><diffuse>0.7 0.1 0.1 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="blue_box">
+        <pose>0.11 -0.07 0.05 0 0 0.4</pose>
+        <collision name="collision"><geometry><box><size>0.08 0.08 0.10</size></box></geometry></collision>
+        <visual name="visual">
+          <geometry><box><size>0.08 0.08 0.10</size></box></geometry>
+          <material><ambient>0.1 0.2 0.7 1</ambient><diffuse>0.1 0.2 0.7 1</diffuse></material>
+        </visual>
+      </link>
+      <link name="camera_mount">
+        <sensor name="rgbd_camera" type="rgbd_camera">
+          <pose>0 0 0.45 0 1.5708 1.5708</pose>
+          <topic>/rgbd_camera</topic>
+          <always_on>true</always_on>
+          <update_rate>10</update_rate>
+          <camera>
+            <horizontal_fov>1.0471975512</horizontal_fov>
+            <image><width>960</width><height>720</height></image>
+          </camera>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>

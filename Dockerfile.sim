@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1
+FROM yolo_ros:t11-deps AS yolo
+
+SHELL ["/bin/bash", "-e", "-c"]
+
+# The upstream GitHub archive returns 404. Use Microsoft's CPU package at the same version.
+RUN <<'BUILD'
+curl --fail --show-error --silent --location \
+  'https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg' \
+  --output /tmp/onnxruntime.nupkg
+
+printf '%s  %s\n' \
+  '36dbafacb1bc532e92d02371bd70582a61105872561fc9982314854d1c7ebf72' \
+  /tmp/onnxruntime.nupkg | sha256sum --check
+
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+
+root = Path("/opt/onnxruntime")
+(root / "include").mkdir(parents=True)
+(root / "lib").mkdir()
+with ZipFile("/tmp/onnxruntime.nupkg") as package:
+    for entry in package.namelist():
+        if entry.startswith("build/native/include/") and entry.endswith(".h"):
+            (root / "include" / Path(entry).name).write_bytes(package.read(entry))
+    for name in ("libonnxruntime.so", "libonnxruntime_providers_shared.so"):
+        (root / "lib" / name).write_bytes(package.read(f"runtimes/linux-x64/native/{name}"))
+    for name in ("LICENSE", "ThirdPartyNotices.txt"):
+        (root / name).write_bytes(package.read(name))
+
+# The linked binaries request the SONAME, while CMake searches for libonnxruntime.so.
+(root / "lib" / "libonnxruntime.so.1").symlink_to("libonnxruntime.so")
+PY
+rm /tmp/onnxruntime.nupkg
+BUILD
+
+WORKDIR /root/ros2_ws
+RUN source /opt/ros/jazzy/setup.bash && \
+    colcon build --cmake-args -DONNXRUNTIME_ROOT=/opt/onnxruntime
+RUN echo 'source /root/ros2_ws/install/setup.bash' >> ~/.bashrc
+CMD ["bash"]
+
+FROM yolo_ros:jazzy AS sim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-ros-gz ros-jazzy-rviz2 && rm -rf /var/lib/apt/lists/*
