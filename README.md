@@ -86,3 +86,46 @@ cat "$t12_dir/layout00-detections-3d.yaml"
 ```
 
 Kiểm tra node ở trạng thái `active`, topic `debug_image` trả header và file YAML chứa message 3D. Với hai khối hộp của `layout00`, có thể nhận `detections: []`. Nếu cần xác định detector có thấy vật hay không, lấy thêm mẫu ở `/yolo/cam0/detections`. Một box 3D hợp lệ có `bbox3d.frame_id: table`, còn header của mảng mang frame ảnh `camera_optical_frame`. [Plugin 3D tại commit đã pin](https://github.com/mgonzs13/yolo_ros/blob/3fa2c094b6671fa07965415973dc62c6832ff9b1/yolo_ros/src/plugins/detect_3d_plugin.cpp)
+
+## T13 · Thực hành API nhận diện linh kiện
+
+API nhận ảnh qua HTTP và trả JSON chứa box theo pixel của ảnh gốc. `GET /healthz` kiểm tra dịch vụ đã khởi động với model, còn `GET /v1/model` trả thông tin từ report. `POST /v1/detect` nhận file `image` và trường form `conf` trong khoảng 0–1, mặc định 0.25. [API contract](PLAN.md#7-api-contract) · [FastAPI 0.164.0](https://github.com/fastapi/fastapi/tree/0.164.0/docs/en/docs)
+
+### 1. Chạy test hợp đồng API
+
+```bash
+make setup
+uv run --locked pytest tests/test_api.py -v
+uv run --locked pytest tests/test_api.py -k rejects_invalid_request -v
+make check
+```
+
+1. Mở [tests/test_api.py](tests/test_api.py) và đọc fixture `api`. `with TestClient(app)` chạy startup. Loader giả giúp khởi động mà không cần weight. `app.dependency_overrides` đưa predictor giả vào route để test kiểm được cả giá trị `conf` mà route truyền đi.
+2. Đọc `test_detect_returns_original_pixel_box` theo thứ tự chuẩn bị → gửi request → đối chiếu. `files=` gửi file trong body HTTP và `data=` gửi các trường text đi cùng. So sánh `status_code` trước rồi đọc JSON bằng `response.json()`.
+3. Đọc `test_detect_rejects_invalid_request`. Bytes văn bản dù mang tên `part.png` vẫn trả 400. Thiếu `image` hoặc `conf` ngoài miền cho phép trả 422. `predictor.assert_not_called()` kiểm tra việc từ chối diễn ra trước inference.
+4. Thử đổi kỳ vọng `200` thành `201` trong test box rồi chạy riêng test đó với `-k returns_original_pixel_box -v`. Đọc phần pytest so sánh giá trị thực tế với kỳ vọng, sau đó đổi về `200`. [TestClient và lifespan](https://github.com/fastapi/fastapi/blob/0.164.0/docs/en/docs/advanced/testing-events.md) · [Dependency overrides](https://github.com/fastapi/fastapi/blob/0.164.0/docs/en/docs/advanced/testing-dependencies.md)
+
+### 2. Thử bằng Swagger và ONNX thật
+
+Ví dụ dùng model ONNX từ T06 và [report đi kèm](results/m0-l4-clean/scene_01_onnx.json). Cần có sẵn weight ngoài Git và một ảnh để upload. Nếu dùng cặp khác, đặt lại ba biến môi trường theo cùng model và report. Đối với report chấm ONNX, đối chiếu SHA-256 của weight với `model_sha256` trong JSON.
+
+```bash
+export PARTCHECK_MODEL_PATH="$PWD/data/t06/m0-l4-clean/best.onnx"
+export PARTCHECK_REPORT_PATH="$PWD/results/m0-l4-clean/scene_01_onnx.json"
+export PARTCHECK_MODEL_VERSION=m0-l4-clean
+sha256sum "$PARTCHECK_MODEL_PATH"
+uv run --locked --group serve uvicorn partcheck.api:app --host 127.0.0.1 --port 8000
+```
+
+1. Sau khi terminal báo `Application startup complete`, mở `http://127.0.0.1:8000/docs`. Mở **GET /healthz → Try it out → Execute** và tìm `200` cùng `{"status":"ok"}`.
+2. Thực hiện **GET /v1/model** rồi so `dataset_revision`, `split`, `map50` và `map50_95` với report. Đây là điểm đánh giá trên cả split.
+3. Thực hiện **POST /v1/detect → Try it out**. Chọn ảnh trong trường `image` rồi bấm **Execute**. Xem **Request URL**, **Curl**, **Code** và **Response body**. Mỗi box có `[x1, y1, x2, y2]` tính theo pixel ảnh gửi lên. `confidence` là điểm của từng phát hiện, còn `latency_ms` là thời gian phía server gọi predictor.
+4. Sao chép lệnh **Curl** mà Swagger tạo và chạy trong terminal thứ hai. Hoặc thử các lệnh sau để đọc cả HTTP status và JSON. Dấu `@` bảo curl đọc file, còn `-F` tạo form upload. Dừng server bằng **Ctrl+C** khi xong.
+
+```bash
+curl -i -F 'image=@data/t06/images/00021.png' http://127.0.0.1:8000/v1/detect
+curl -i -F 'image=@pyproject.toml' http://127.0.0.1:8000/v1/detect
+curl -i -F 'conf=0.25' http://127.0.0.1:8000/v1/detect
+```
+
+Ba lệnh trên lần lượt cho `200` với ảnh hợp lệ, `400` với file không giải mã thành ảnh và `422` khi thiếu trường `image`. Swagger lấy schema và mô tả các route từ `/openapi.json`. [Swagger trong FastAPI](https://github.com/fastapi/fastapi/blob/0.164.0/docs/en/docs/tutorial/first-steps.md#interactive-api-docs) · [Khởi tạo backend ONNX trong Ultralytics 8.4.221](https://github.com/ultralytics/ultralytics/blob/v8.4.221/ultralytics/engine/model.py)
