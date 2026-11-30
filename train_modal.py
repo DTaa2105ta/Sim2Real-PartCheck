@@ -1,4 +1,4 @@
-"""Fetch and prepare the pinned I-AsSET data on Modal."""
+"""Configure Modal workloads for the pinned I-AsSET data."""
 
 import logging
 import re
@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import modal
 import yaml
 
-from partcheck.config import ModalConfig
+from partcheck.config import ExperimentConfig, ModalConfig
 from partcheck.prepare import prepare
 
 REPO = "moiaraya/I-AsSET"
@@ -24,6 +24,7 @@ EXPECTED_COUNTS = {
     f"{CAD}/Manual": 32,
 }
 MOUNT = Path("/data")
+RUNS_MOUNT = Path("/runs")
 REMOTE_CONFIG = "/root/configs/modal.yaml"
 config_path = (
     Path(__file__).parent / "configs/modal.yaml"
@@ -39,6 +40,27 @@ image = (
     .add_local_file(config_path, REMOTE_CONFIG)
 )
 app = modal.App("partcheck-fetch-data")
+train_image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .apt_install("libgl1", "libglib2.0-0")
+    .pip_install(
+        "torch==2.7.1+cu126",
+        "torchvision==0.22.1+cu126",
+        index_url="https://download.pytorch.org/whl/cu126",
+    )
+    .pip_install("ultralytics==8.4.221", "pydantic==2.14.4", "pyyaml==6.0.4")
+    .add_local_python_source("partcheck")
+    .add_local_file(config_path, REMOTE_CONFIG)
+)
+runs_volume = modal.Volume.from_name(config.runs_volume, create_if_missing=True)
+train_app = modal.App(
+    "partcheck-train",
+    image=train_image,
+    volumes={
+        str(MOUNT): data_volume.with_mount_options(read_only=True),
+        str(RUNS_MOUNT): runs_volume,
+    },
+)
 
 
 def _source_files(revision: str) -> dict[str, int]:
@@ -138,3 +160,118 @@ def prepare_data() -> None:
     counts = prepare(MOUNT, revision, names)
     data_volume.commit()
     print(f"Validated image counts: {counts}")
+
+
+def _stage_training_data(data: Path, scratch: Path) -> Path:
+    """Keep Ultralytics label cache files on writable container storage."""
+    from ultralytics.data.utils import IMG_FORMATS
+
+    spec = yaml.safe_load(data.read_text(encoding="utf-8"))
+    for split in ("train", "val"):
+        images = []
+        for index, source in enumerate(spec[split]):
+            source_images = Path(source)
+            source_labels = source_images.parent.parent / "labels" / source_images.name
+            group = scratch / split / str(index)
+            image_link = group / "images" / source_images.name
+            label_link = group / "labels" / source_images.name
+            for link, target in (
+                (image_link, source_images),
+                (label_link, source_labels),
+            ):
+                link.parent.mkdir(parents=True)
+                link.symlink_to(target.resolve(strict=True), target_is_directory=True)
+            images.extend(
+                str(image_link / image.name)
+                for image in sorted(source_images.iterdir())
+                if image.suffix[1:].lower() in IMG_FORMATS and image.is_file()
+            )
+        # Manifests preserve the aliases Ultralytics uses to derive its cache path.
+        manifest = scratch / f"{split}.txt"
+        manifest.write_text("\n".join(images) + "\n", encoding="utf-8")
+        spec[split] = str(manifest)
+    staged = scratch / data.name
+    staged.write_text(yaml.safe_dump(spec), encoding="utf-8")
+    return staged
+
+
+@train_app.function(cpu=8.0, memory=24 * 1024, retries=1)
+def train_remote(options: dict, run: str, resume: bool) -> None:
+    """Train on the prepared synthetic split and persist the run."""
+    from ultralytics import YOLO
+
+    revision = config.iasset_revision
+    if not revision:
+        raise ValueError("Set iasset_revision in configs/modal.yaml")
+    experiment = ExperimentConfig.model_validate(options)
+    data = (
+        MOUNT / "partcheck" / "iasset" / revision / "yolo" / f"{experiment.data}.yaml"
+    )
+    if not data.is_file():
+        raise FileNotFoundError(f"Missing prepared data YAML: {data}. Run make data.")
+
+    output = RUNS_MOUNT / run
+    last = output / "weights" / "last.pt"
+    owner = output / ".modal-call"
+    call_id = modal.current_function_call_id()
+    if call_id is None:
+        raise RuntimeError("Training requires a Modal Function call")
+    if resume and not last.is_file():
+        raise FileNotFoundError(f"Missing checkpoint for resume: {last}")
+    # The call ID remains the same when Modal retries its input.
+    if (
+        output.exists()
+        and not resume
+        and (not owner.is_file() or owner.read_text(encoding="utf-8") != call_id)
+    ):
+        raise FileExistsError(f"Run {run} already exists. Choose a new name or resume.")
+    if not last.is_file() and (output / "results.csv").exists():
+        raise RuntimeError(f"Run {run} has metrics but no checkpoint to resume")
+    if last.is_file():
+        saved = yaml.safe_load((output / "args.yaml").read_text(encoding="utf-8"))
+        if Path(saved["data"]).parts[-2:] != (revision, data.name):
+            raise ValueError(
+                f"Run {run} was trained on a different dataset or revision"
+            )
+    output.mkdir(exist_ok=True)
+    owner.write_text(call_id, encoding="utf-8")
+
+    with TemporaryDirectory() as scratch:
+        stage = Path(scratch) / revision
+        stage.mkdir()
+        staged = str(_stage_training_data(data, stage))
+        if last.is_file():
+            # Each attempt needs its own staged dataset, including on resume.
+            YOLO(str(last)).train(resume=str(last), data=staged, device=0)
+        else:
+            train_args = experiment.model_dump(exclude={"name", "data", "model"})
+            YOLO(experiment.model).train(
+                data=staged,
+                project=str(RUNS_MOUNT),
+                name=run,
+                exist_ok=True,
+                device=0,
+                **train_args,
+            )
+    runs_volume.commit()
+
+
+@train_app.local_entrypoint()
+def train_model(
+    exp: str, gpu: str, timeout: int, run: str = "", resume: bool = False
+) -> None:
+    """Validate launch arguments before allocating a GPU."""
+    simple_name = r"[A-Za-z0-9][A-Za-z0-9_-]*"
+    if not re.fullmatch(simple_name, exp):
+        raise ValueError("Set EXP to a simple experiment name")
+    experiment = ExperimentConfig.from_yaml(config_path.parent / "exp" / f"{exp}.yaml")
+    run = run or experiment.name
+    if not re.fullmatch(simple_name, run):
+        raise ValueError("Set RUN to a simple run name")
+    if experiment.data not in {"material", "physics", "combined"}:
+        raise ValueError("Training requires a prepared synthetic dataset")
+    if gpu not in {"L4", "T4"} or not 0 < timeout <= 24 * 3600:
+        raise ValueError("Set GPU to L4 or T4 and TIMEOUT to seconds within 24 hours")
+    train_remote.with_options(gpu=gpu, timeout=timeout).remote(
+        experiment.model_dump(), run, resume
+    )
