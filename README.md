@@ -129,3 +129,18 @@ curl -i -F 'conf=0.25' http://127.0.0.1:8000/v1/detect
 ```
 
 Ba lệnh trên lần lượt cho `200` với ảnh hợp lệ, `400` với file không giải mã thành ảnh và `422` khi thiếu trường `image`. Swagger lấy schema và mô tả các route từ `/openapi.json`. [Swagger trong FastAPI](https://github.com/fastapi/fastapi/blob/0.164.0/docs/en/docs/tutorial/first-steps.md#interactive-api-docs) · [Khởi tạo backend ONNX trong Ultralytics 8.4.221](https://github.com/ultralytics/ultralytics/blob/v8.4.221/ultralytics/engine/model.py)
+
+## T14 · Deploy API bằng Docker Compose
+
+Để tạo artifact mới, lấy `best.pt` và `args.yaml` của run từ `partcheck-runs` vào `data/<exp>/`. Chạy `make setup` rồi `make export EXP=e3`. Đưa `data/e3/best.onnx` lên `/e3/weights/best.onnx` bằng `modal volume put` và chạy `make eval EXP=e3 SPLIT=real_dev FORMAT=onnx`. [Export Ultralytics 8.4.221](https://github.com/ultralytics/ultralytics/blob/v8.4.221/docs/en/modes/export.md) · [Modal Volume CLI](https://modal.com/docs/cli/latest/volume)
+
+Trên clone sạch có Docker Compose, đặt ONNX tại `data/e3/best.onnx` và report tại `results/e3/real_dev_onnx.json`, rồi chạy:
+
+```bash
+make setup
+make deploy EXP=e3
+make smoke SMOKE_VERSION=e3
+make rollback TAG=e1  # Khi partcheck-api:e1 đã có trên máy
+```
+
+API mặc định nghe trên `127.0.0.1:8000`. Truyền cùng `API_PORT` cho các lệnh nếu đổi cổng. Mỗi image chứa model, report và version tương ứng. Giữ image cũ để rollback và kiểm version tại `/v1/model`. [Docker Compose `up`](https://docs.docker.com/reference/cli/docker/compose/up/)

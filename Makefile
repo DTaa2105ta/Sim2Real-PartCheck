@@ -8,10 +8,36 @@ ifdef DISPLAY
 SIM_X11 := --env DISPLAY --mount type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,readonly
 endif
 MODAL_RUN = $(UV) run --locked --with modal==1.6.4 modal run
+API_PORT ?= 8000
+API_WAIT_TIMEOUT ?= 60
+SMOKE_URL ?= http://127.0.0.1:$(API_PORT)
+SMOKE_VERSION ?= $(EXP)
+export EXP TAG API_PORT SMOKE_URL SMOKE_VERSION
+
+define validate_api_tag
+case "$(1)" in \
+	'') printf '%s\n' 'Missing argument. Usage: $(2)' >&2; exit 1;; \
+	[!A-Za-z0-9]*|*[!A-Za-z0-9_-]*) printf '%s\n' 'Invalid name. Use letters, digits, hyphens or underscores, starting with a letter or digit. Usage: $(2)' >&2; exit 1;; \
+esac
+endef
+
+export define VERIFY_API_REPORT
+import hashlib, json, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+report = json.loads((root / "report.json").read_bytes())
+with (root / "best.onnx").open("rb") as model:
+    digest = hashlib.file_digest(model, "sha256").hexdigest()
+if report.get("split") != "real_dev" or report.get("model_sha256") != digest:
+    sys.exit("Expected a real_dev report with SHA-256 matching best.onnx")
+endef
+
 TRAIN_RUN = $(MODAL_RUN) train_modal.py::train_model \
 	--exp "$(EXP)" --gpu "$(GPU)" --timeout "$(TIMEOUT)"
 
 .PHONY: setup check fetch-data data train eval pipeline yolo-image yolo-image-check sim-image sim help
+.PHONY: export deploy smoke rollback
 
 setup:
 	$(UV) sync --locked --python $(PYTHON)
@@ -19,7 +45,7 @@ setup:
 check:
 	$(VENV_PYTHON) -m ruff check .
 	$(VENV_PYTHON) -m ruff format --check .
-	@status=0; $(VENV_PYTHON) -m pytest || status=$$?; \
+	@status=0; env -u SMOKE_URL -u SMOKE_VERSION $(VENV_PYTHON) -m pytest || status=$$?; \
 		if [ "$$status" -eq 5 ]; then exit 0; fi; \
 		exit "$$status"
 
@@ -45,6 +71,42 @@ pipeline: check
 	$(MAKE) data
 	$(TRAIN_RUN) --run "$(EXP)"
 	$(MAKE) eval EXP="$(EXP)" SPLIT=real_dev FORMAT=pt MODEL= IMGSZ=
+
+export:
+	@set -eu; $(call validate_api_tag,$$EXP,make export EXP=e3); \
+		run="data/$$EXP"; \
+		test -f "$$run/best.pt" || { printf 'Missing checkpoint: %s/best.pt\n' "$$run" >&2; exit 1; }; \
+		test ! -e "$$run/best.onnx" || { printf 'ONNX already exists: %s/best.onnx\n' "$$run" >&2; exit 1; }; \
+		imgsz=$$($(VENV_PYTHON) -c 'from pathlib import Path; import sys, yaml; print(yaml.safe_load(Path(sys.argv[1]).read_text())["imgsz"])' "$$run/args.yaml"); \
+		YOLO_AUTOINSTALL=False $(UV) run --locked --group serve yolo export \
+			model="$$run/best.pt" format=onnx imgsz="$$imgsz" device=cpu opset=12 simplify=False
+
+deploy: check
+	@set -eu; $(call validate_api_tag,$$EXP,make deploy EXP=e3); \
+		context=$$(mktemp -d); trap 'rm -rf "$$context"' EXIT; \
+		cp "results/$$EXP/real_dev_onnx.json" "$$context/report.json"; \
+		cp "data/$$EXP/best.onnx" "$$context/best.onnx"; \
+		$(VENV_PYTHON) -c "$$VERIFY_API_REPORT" "$$context"; \
+		mkdir -p "$$context/src/partcheck"; \
+		cp Dockerfile pyproject.toml uv.lock "$$context"; \
+		cp src/partcheck/*.py "$$context/src/partcheck/"; \
+		image="partcheck-api:$$EXP"; \
+		release=$$(cd "$$context" && sha256sum Dockerfile pyproject.toml uv.lock best.onnx report.json src/partcheck/*.py | sha256sum); \
+		if current=$$(docker image inspect --format '{{index .Config.Labels "partcheck.release"}}' "$$image" 2>/dev/null); then \
+			test "$$current" = "$$release" || { printf 'Refusing to replace existing image tag %s\n' "$$image" >&2; exit 1; }; \
+		else docker build -t "$$image" --label "partcheck.release=$$release" --build-arg MODEL_VERSION="$$EXP" "$$context"; fi
+	$(MAKE) rollback TAG="$$EXP"
+	$(MAKE) smoke SMOKE_URL="http://127.0.0.1:$$API_PORT" SMOKE_VERSION="$$EXP"
+
+smoke:
+	@test -n "$$SMOKE_URL" && test -n "$$SMOKE_VERSION" || { printf '%s\n' 'Set SMOKE_URL and SMOKE_VERSION (or EXP)' >&2; exit 1; }
+	$(VENV_PYTHON) -m pytest tests/test_api.py::test_smoke
+
+rollback:
+	@set -eu; $(call validate_api_tag,$$TAG,make rollback TAG=e1); \
+		image="partcheck-api:$$TAG"; \
+		docker image inspect "$$image" >/dev/null; \
+		API_IMAGE="$$image" docker compose up --no-build --pull never --wait --wait-timeout "$(API_WAIT_TIMEOUT)"
 
 yolo-image:
 	docker build --progress=plain --platform linux/amd64 --build-arg ROS_DISTRO=jazzy \
@@ -78,6 +140,10 @@ help:
 		'train EXP= GPU= TIMEOUT=              Check and train on Modal (optional RUN=, RESUME=1)' \
 		'eval EXP= SPLIT= FORMAT=              Evaluate a model and write its JSON report' \
 		'pipeline EXP= GPU= TIMEOUT=           Run through real_dev eval (smoke defaults: T4, 900s)' \
+		'export EXP=                          Export data/<exp>/best.pt on CPU using saved args.yaml' \
+		'deploy EXP=                          Check, build, start and smoke the API image' \
+		'smoke SMOKE_VERSION= [SMOKE_URL=]    Test the live API over HTTP' \
+		'rollback TAG=                        Start an existing local API image' \
 		'yolo-image                            Build the pinned yolo_ros image' \
 		'yolo-image-check                      Check the yolo_ros executable and ONNX Runtime link' \
 		'sim-image                             Add Gazebo, ros_gz and RViz to the verified image' \

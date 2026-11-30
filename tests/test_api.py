@@ -1,13 +1,21 @@
 import io
 import json
+from os import getenv
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from partcheck.api import Detection, create_app, get_predictor
+from partcheck.api import (
+    Detection,
+    DetectionResponse,
+    ModelInfo,
+    create_app,
+    get_predictor,
+)
 
 
 @pytest.fixture
@@ -119,3 +127,30 @@ def test_health_and_model_info(api):
         "dataset_revision": "rev-1",
         "metrics": {"split": "real_dev", "map50": 0.8, "map50_95": 0.6},
     }
+
+
+def test_smoke(png_bytes):
+    """Verify HTTP inference and model metadata on the deployed API."""
+    url = getenv("SMOKE_URL")
+    if not url:
+        pytest.skip("Set SMOKE_URL to test a running API")
+    version = getenv("SMOKE_VERSION")
+    assert version, "Set SMOKE_VERSION to the expected model version"
+
+    with httpx.Client(base_url=url, timeout=15) as client:
+        health = client.get("/healthz")
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok"}
+
+        model = client.get("/v1/model")
+        assert model.status_code == 200
+        assert ModelInfo.model_validate_json(model.content).model_version == version
+
+        result = client.post(
+            "/v1/detect", files={"image": ("part.png", png_bytes, "image/png")}
+        )
+        assert result.status_code == 200
+        assert (
+            DetectionResponse.model_validate_json(result.content).model_version
+            == version
+        )
