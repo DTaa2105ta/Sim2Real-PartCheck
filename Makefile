@@ -2,6 +2,8 @@ UV ?= uv
 PYTHON ?= 3.11
 VENV_PYTHON := .venv/bin/python
 YOLO_ROS_SOURCE := https://github.com/mgonzs13/yolo_ros.git\#3fa2c094b6671fa07965415973dc62c6832ff9b1
+SIM_CONTAINER ?= partcheck-sim
+SIM_MODEL_MOUNT = --mount "type=bind,src=$$(realpath -- "$(SIM_MODEL)"),dst=/models/best.onnx,readonly"
 ifdef DISPLAY
 SIM_X11 := --env DISPLAY --mount type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,readonly
 endif
@@ -60,11 +62,12 @@ sim-image: yolo-image-check
 	docker build --progress=plain --platform linux/amd64 --target sim -t partcheck-sim:jazzy - < Dockerfile.sim
 
 sim:
-	docker run --rm --init --name partcheck-sim $(SIM_X11) \
+	docker run --rm --init --name "$(SIM_CONTAINER)" $(SIM_X11) \
 		--env ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
 		--mount "type=bind,src=$(CURDIR)/sim,dst=/work/sim,readonly" \
+		$(if $(SIM_MODEL),$(SIM_MODEL_MOUNT)) \
 		partcheck-sim:jazzy bash -ec 'source /root/ros2_ws/install/setup.bash && \
-		exec ros2 launch /work/sim/sim.launch.py'
+		exec ros2 launch /work/sim/sim.launch.py detect:=$(if $(SIM_MODEL),true,false)'
 
 help:
 	@printf '%s\n' \
@@ -78,5 +81,5 @@ help:
 		'yolo-image                            Build the pinned yolo_ros image' \
 		'yolo-image-check                      Check the yolo_ros executable and ONNX Runtime link' \
 		'sim-image                             Add Gazebo, ros_gz and RViz to the verified image' \
-		'sim                                   Start the simulated RGB-D camera and ROS bridge' \
+		'sim [SIM_MODEL=]                      Start RGB-D sim and optionally run YOLO with a local ONNX file' \
 		'help                                  List available targets'
