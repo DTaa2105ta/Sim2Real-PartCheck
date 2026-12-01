@@ -102,7 +102,7 @@ curl -fsS http://127.0.0.1:18022/v1/detect \
 make demo DEMO=demo_01
 ```
 
-Đổi ID để mở demo khác. Giữ terminal mở. Gazebo hiển thị cảnh và giá đỡ. RViz có ảnh RGB, TF, point cloud và marker 3D trong frame `table`. Nếu cần góc nhìn khác, xoay camera của Gazebo GUI rồi dùng công cụ chụp cửa sổ hệ điều hành. Lưu hai ảnh trong thư mục của demo với tên `gazebo.png` và `rviz.png`.
+Đổi ID để mở demo khác. Giữ terminal mở. Gazebo hiển thị cảnh và giá đỡ. RViz có ảnh RGB, TF, point cloud và marker 3D trong frame `table`. Chờ ảnh RGB có nội dung và box màu xuất hiện trong RViz trước khi chụp. Nếu cần góc nhìn khác, xoay camera của Gazebo GUI rồi dùng công cụ chụp cửa sổ hệ điều hành. Lưu hai ảnh trong thư mục của demo với tên `gazebo.png` và `rviz.png`.
 
 Trong terminal khác:
 
@@ -127,7 +127,7 @@ ros topic echo /yolo/cam0/detections_3d yolo_msgs/msg/DetectionArray \
   > "data/demo/$demo/detections_3d.yaml"
 ```
 
-Dừng demo bằng Ctrl+C trong terminal chạy Make. Dừng API sau khi chạy cả bốn:
+Dừng demo bằng Ctrl+C trong terminal chạy Make. Nếu WSLg báo lỗi lúc tắt, dùng `docker ps` kiểm container demo đã thoát. Dừng API sau khi chạy cả bốn.
 
 ```bash
 API_IMAGE=partcheck-api:e4 API_PORT=18022 docker compose down
