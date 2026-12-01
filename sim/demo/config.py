@@ -1,0 +1,104 @@
+"""Validate the common rig configuration and per-demo settings."""
+
+from pathlib import Path
+from typing import Annotated
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    PositiveInt,
+    model_validator,
+)
+
+Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+Vector = tuple[FiniteFloat, FiniteFloat, FiniteFloat]
+Size = tuple[Positive, Positive, Positive]
+
+
+class Config(BaseModel):
+    """Reject unknown settings and non-finite values."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Camera(Config):
+    """Camera pose for the directly overhead rig, in meters."""
+
+    xyz: Vector
+    width: PositiveInt
+    height: PositiveInt
+    hfov: Annotated[float, Field(gt=0, lt=3.141592653589793)]
+    rate: Positive
+    near: Positive
+    far: Positive
+
+
+class RigBox(Config):
+    """One static piece of the camera support."""
+
+    name: str
+    xyz: Vector
+    size: Size
+
+
+class Common(Config):
+    """Shared scene, runtime and ROS settings."""
+
+    classes: Path
+    modal_config: Path
+    cad_directory: str
+    workspace: Path
+    model: Path
+    report: Path
+    image: str
+    timeout: PositiveInt
+    table: Size
+    placement: tuple[Positive, Positive]
+    attempts: PositiveInt
+    camera: Camera
+    rig: list[RigBox]
+    light: Vector
+    table_frame: str
+    camera_frame: str
+    optical_frame: str
+    gz_camera: str
+    rgb: str
+    depth: str
+    camera_info: str
+    points: str
+    clock: str
+    yolo_namespace: str
+    yolo_camera: str
+    confidence: Annotated[float, Field(ge=0, le=1)]
+    iou: Annotated[float, Field(gt=0, le=1)]
+
+    @model_validator(mode="after")
+    def validate_geometry(self) -> "Common":
+        """Reject a placement region outside the table or an invalid camera."""
+        if any(region > table for region, table in zip(self.placement, self.table)):
+            raise ValueError("placement region must fit on the table")
+        if not self.camera.near < self.camera.xyz[2] < self.camera.far:
+            raise ValueError("table surface must lie between the camera clip planes")
+        return self
+
+
+class Demo(Config):
+    """Settings that vary between layouts."""
+
+    id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+    seed: int
+    part_count: PositiveInt
+
+
+def load_yaml(path: Path) -> dict:
+    """Read a YAML mapping with the path in errors."""
+    try:
+        value = yaml.safe_load(path.read_text())
+    except (OSError, yaml.YAMLError) as error:
+        raise ValueError(f"{path}: {error}") from error
+    if not isinstance(value, dict):
+        raise TypeError(f"{path}: expected a YAML mapping")
+    return value
