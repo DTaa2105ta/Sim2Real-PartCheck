@@ -1,0 +1,27 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Cell Size: 0.1
+      Enabled: true
+      Name: Table grid
+      Plane Cell Count: 6
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: YOLO 3D boxes
+      Topic:
+        Value: /yolo/cam0/debug_bb_markers
+      Value: true
+  Enabled: true
+  Global Options:
+    Fixed Frame: table
+  Name: root
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Scale: 800
+      Target Frame: table

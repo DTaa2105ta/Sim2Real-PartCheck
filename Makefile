@@ -3,7 +3,7 @@ PYTHON ?= 3.11
 VENV_PYTHON := .venv/bin/python
 YOLO_ROS_SOURCE := https://github.com/mgonzs13/yolo_ros.git\#3fa2c094b6671fa07965415973dc62c6832ff9b1
 SIM_CONTAINER ?= partcheck-sim
-SIM_WORLD ?= layout00
+SIM_WORLD ?= $(if $(LAYOUT),layout$(LAYOUT),layout00)
 SIM_MODEL_MOUNT = --mount "type=bind,src=$$(realpath -- "$(SIM_MODEL)"),dst=/models/best.onnx,readonly"
 ifdef DISPLAY
 SIM_X11 := --env DISPLAY --mount type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,readonly
@@ -163,5 +163,5 @@ help:
 		'yolo-image                            Build the pinned yolo_ros image' \
 		'yolo-image-check                      Check the yolo_ros executable and ONNX Runtime link' \
 		'sim-image                             Add Gazebo, ros_gz and RViz to the verified image' \
-		'sim [SIM_WORLD=layout00] [SIM_MODEL=]  Start RGB-D sim and optionally run YOLO with a local ONNX file' \
+		'sim [LAYOUT=00] [SIM_MODEL=]          Start RGB-D sim (SIM_WORLD also supported)' \
 		'help                                  List available targets'
