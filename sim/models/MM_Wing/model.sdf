@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <model name="MM_Wing">
+    <static>true</static>
+    <link name="part">
+      <visual name="mesh">
+        <geometry><mesh><uri>model://MM_Wing/meshes/MM_Wing.obj</uri></mesh></geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <model name="FestoX">
+    <static>true</static>
+    <link name="part">
+      <visual name="mesh">
+        <geometry><mesh><uri>model://FestoX/meshes/FestoX.obj</uri></mesh></geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

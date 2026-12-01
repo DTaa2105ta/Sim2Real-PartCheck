@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <model name="C_Plastic_Washer_L">
+    <static>true</static>
+    <link name="part">
+      <visual name="mesh">
+        <geometry><mesh><uri>model://C_Plastic_Washer_L/meshes/C_Plastic_Washer_L.obj</uri></mesh></geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>
