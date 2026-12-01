@@ -97,6 +97,8 @@ def _capture(config: Common, name: str, container: str) -> None:
         ["docker", "exec", "-d", container, "bash", "-ec", command, "_", config.rgb],
         check=True,
     )
+    sample = f"/tmp/demo-{config.sample_frame:04d}.png"
+    following = f"/tmp/demo-{config.sample_frame + 1:04d}.png"
     subprocess.run(
         [
             "docker",
@@ -106,15 +108,21 @@ def _capture(config: Common, name: str, container: str) -> None:
             str(config.timeout),
             "bash",
             "-ec",
-            "until test -s /tmp/demo-0001.png; do sleep 0.2; done",
+            'until test -s "$1"; do sleep 0.2; done',
+            "_",
+            following,
         ],
         check=True,
     )
     with TemporaryDirectory(dir=config.workspace / name) as temporary:
         image = Path(temporary) / "rgb.png"
-        subprocess.run(
-            ["docker", "cp", f"{container}:/tmp/demo-0000.png", image], check=True
-        )
+        subprocess.run(["docker", "cp", f"{container}:{sample}", image], check=True)
         with Image.open(image) as captured:
-            captured.verify()
+            captured.load()
+            if captured.size != (config.camera.width, config.camera.height):
+                raise ValueError(
+                    f"{name}: RGB sample does not match configured resolution"
+                )
+            if all(low == high for low, high in captured.convert("RGB").getextrema()):
+                raise ValueError(f"{name}: Gazebo returned a uniform RGB frame")
         image.replace(config.workspace / name / "rgb.png")

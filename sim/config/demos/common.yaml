@@ -6,6 +6,7 @@ model: data/e4/best.onnx
 report: results/e4/real_dev_onnx.json
 image: partcheck-sim:jazzy
 timeout: 90
+sample_frame: 10
 table: [0.65, 0.50, 0.05]
 placement: [0.38, 0.28]
 attempts: 1000
@@ -27,6 +28,7 @@ rig:
   - name: housing
     xyz: [0.0, 0.0, 0.465]
     size: [0.09, 0.025, 0.025]
+gui_pose: [-0.90, -0.75, 0.85, 0, 0.56, 0.695]
 light: [0.2, 0.3, -1.0]
 table_frame: table
 camera_frame: camera_link

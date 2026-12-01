@@ -78,6 +78,22 @@ def write_world(
         )
         if plugin == "Sensors":
             node(system, "render_engine", "ogre2")
+    gui = node(world, "gui")
+    scene = node(gui, "plugin", filename="MinimalScene", name="3D View")
+    properties = node(scene, "gz-gui")
+    node(properties, "property", "docked", key="state", type="string")
+    node(properties, "property", "false", key="showTitleBar", type="bool")
+    node(scene, "engine", "ogre2")
+    node(scene, "scene", "scene")
+    node(scene, "camera_pose", config.gui_pose)
+    for plugin in ("GzSceneManager", "InteractiveViewControl"):
+        gui_plugin = node(gui, "plugin", filename=plugin, name=plugin)
+        properties = node(gui_plugin, "gz-gui")
+        node(properties, "property", "floating", key="state", type="string")
+        node(properties, "property", 5, key="width", type="double")
+        node(properties, "property", 5, key="height", type="double")
+        node(properties, "property", "false", key="showTitleBar", type="bool")
+
     light = node(world, "light", name="overhead", type="directional")
     node(light, "direction", config.light)
     _rig(world, config)

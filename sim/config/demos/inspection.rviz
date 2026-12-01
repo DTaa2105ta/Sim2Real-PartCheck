@@ -17,7 +17,7 @@ Visualization Manager:
       Enabled: true
       Name: RGB
       Topic:
-        Reliability Policy: Best Effort
+        Reliability Policy: Reliable
       Value: true
     - Class: rviz_default_plugins/PointCloud2
       Enabled: true
@@ -38,3 +38,6 @@ Visualization Manager:
     Current:
       Class: rviz_default_plugins/TopDownOrtho
       Scale: 720
+Window Geometry:
+  Width: 1150
+  Height: 800

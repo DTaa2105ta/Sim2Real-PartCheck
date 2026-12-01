@@ -55,11 +55,15 @@ class Common(Config):
     report: Path
     image: str
     timeout: PositiveInt
+    sample_frame: PositiveInt
     table: Size
     placement: tuple[Positive, Positive]
     attempts: PositiveInt
     camera: Camera
     rig: list[RigBox]
+    gui_pose: tuple[
+        FiniteFloat, FiniteFloat, FiniteFloat, FiniteFloat, FiniteFloat, FiniteFloat
+    ]
     light: Vector
     table_frame: str
     camera_frame: str
