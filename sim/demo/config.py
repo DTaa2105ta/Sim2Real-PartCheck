@@ -1,5 +1,6 @@
 """Validate the common rig configuration and per-demo settings."""
 
+from math import pi
 from pathlib import Path
 from typing import Annotated
 
@@ -28,6 +29,7 @@ class Camera(Config):
     """Camera pose for the directly overhead rig, in meters."""
 
     xyz: Vector
+    rpy: Vector
     width: PositiveInt
     height: PositiveInt
     hfov: Annotated[float, Field(gt=0, lt=3.141592653589793)]
@@ -76,6 +78,7 @@ class Common(Config):
     clock: str
     yolo_namespace: str
     yolo_camera: str
+    marker_lifetime: Positive
     confidence: Annotated[float, Field(ge=0, le=1)]
     iou: Annotated[float, Field(gt=0, le=1)]
 
@@ -84,6 +87,10 @@ class Common(Config):
         """Reject a placement region outside the table or an invalid camera."""
         if any(region > table for region, table in zip(self.placement, self.table)):
             raise ValueError("placement region must fit on the table")
+        if self.camera.rpy != (0, pi / 2, pi / 2):
+            raise ValueError(
+                "camera must face straight down with image axes aligned to the table"
+            )
         if not self.camera.near < self.camera.xyz[2] < self.camera.far:
             raise ValueError("table surface must lie between the camera clip planes")
         return self

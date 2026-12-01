@@ -37,7 +37,10 @@ def bounds(path: Path) -> tuple[list[float], list[float]]:
                 for axis, value in enumerate(map(float, line.split()[1:4])):
                     lower[axis] = min(lower[axis], value)
                     upper[axis] = max(upper[axis], value)
-    if not all(isfinite(lo) and hi > lo for lo, hi in zip(lower, upper, strict=True)):
+    if not all(
+        isfinite(lo) and isfinite(hi) and hi > lo
+        for lo, hi in zip(lower, upper, strict=True)
+    ):
         raise ValueError(f"{path}: expected nonempty mesh with positive dimensions")
     return lower, upper
 

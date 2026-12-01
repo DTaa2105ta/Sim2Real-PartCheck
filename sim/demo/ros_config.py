@@ -83,7 +83,10 @@ def write_ros(directory: Path, config: Common) -> None:
                     "plugin": "yolo_ros/Detect3DPlugin",
                     "target_frame": config.table_frame,
                 },
-                "debug": {"plugin": "yolo_ros/DebugPlugin"},
+                "debug": {
+                    "plugin": "yolo_ros/DebugPlugin",
+                    "marker_lifetime": config.marker_lifetime,
+                },
             }
         }
     }
@@ -103,9 +106,7 @@ def write_ros(directory: Path, config: Common) -> None:
     transforms = [
         [
             *config.camera.xyz,
-            0,
-            pi / 2,
-            pi / 2,
+            *config.camera.rpy,
             config.table_frame,
             config.camera_frame,
         ],

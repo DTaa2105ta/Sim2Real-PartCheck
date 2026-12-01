@@ -1,6 +1,5 @@
 """Write the rig and placed assets as SDFormat 1.10."""
 
-from math import pi
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -44,7 +43,7 @@ def _rig(world: ET.Element, config: Common) -> None:
     spec = config.camera
     link = node(model, "link", name=config.camera_frame)
     sensor = node(link, "sensor", name="rgbd", type="rgbd_camera")
-    node(sensor, "pose", (*spec.xyz, 0, pi / 2, pi / 2))
+    node(sensor, "pose", (*spec.xyz, *spec.rpy))
     node(sensor, "topic", config.gz_camera)
     node(sensor, "always_on", "true")
     node(sensor, "update_rate", spec.rate)

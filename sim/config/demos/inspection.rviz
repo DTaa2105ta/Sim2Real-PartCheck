@@ -12,6 +12,7 @@ Visualization Manager:
     - Class: rviz_default_plugins/TF
       Enabled: true
       Name: TF
+      Marker Scale: 0.12
       Value: true
     - Class: rviz_default_plugins/Image
       Enabled: true
@@ -22,6 +23,7 @@ Visualization Manager:
     - Class: rviz_default_plugins/PointCloud2
       Enabled: true
       Name: Point cloud
+      Alpha: 0.35
       Topic:
         Reliability Policy: Best Effort
       Size (Pixels): 2

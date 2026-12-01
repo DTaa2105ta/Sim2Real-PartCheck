@@ -1,6 +1,7 @@
 """Check the demo sampler with small offline geometry fixtures."""
 
 from itertools import combinations
+from math import pi
 
 import pytest
 
@@ -8,7 +9,14 @@ from sim.demo.config import Camera, Demo
 from sim.demo.scene import Part, Placement, fits, generate, overlaps
 
 CAMERA = Camera(
-    xyz=(0, 0, 0.45), width=960, height=720, hfov=1, rate=10, near=0.05, far=3
+    xyz=(0, 0, 0.45),
+    rpy=(0, pi / 2, pi / 2),
+    width=960,
+    height=720,
+    hfov=1,
+    rate=10,
+    near=0.05,
+    far=3,
 )
 REGION = (0.38, 0.28)
 PARTS = [Part(f"part_{index}", (0.035, 0.024, 0.015)) for index in range(32)]

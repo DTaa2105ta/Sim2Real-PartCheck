@@ -12,6 +12,7 @@ placement: [0.38, 0.28]
 attempts: 1000
 camera:
   xyz: [0.0, 0.0, 0.45]
+  rpy: [0.0, 1.5707963267948966, 1.5707963267948966]
   width: 960
   height: 720
   hfov: 1.0471975511965976
@@ -41,5 +42,6 @@ points: /camera/points
 clock: /clock
 yolo_namespace: yolo
 yolo_camera: cam0
+marker_lifetime: 2.0
 confidence: 0.50
 iou: 0.45
