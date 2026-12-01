@@ -186,3 +186,20 @@ help:
 		'sim [LAYOUT=00] [SIM_MODEL=]          Start RGB-D sim (SIM_WORLD also supported)' \
 		'sim-eval SIM_MODEL=                   Measure XY in every Gazebo world' \
 		'help                                  List available targets'
+
+DEMO_CONFIG_DIR ?= sim/config/demos
+DEMO_BLENDER ?= data/demo/tools/blender-4.5.17-linux-x64/blender
+DEMO_CLI = $(VENV_PYTHON) -m sim.demo --common "$(DEMO_CONFIG_DIR)/common.yaml"
+
+.PHONY: demo-assets demo-build demo-samples demo
+demo-assets:
+	$(DEMO_CLI) assets --blender "$(DEMO_BLENDER)"
+
+demo-build:
+	$(DEMO_CLI) build "$(DEMO_CONFIG_DIR)/$(DEMO).yaml"
+
+demo-samples:
+	$(DEMO_CLI) sample "$(DEMO_CONFIG_DIR)"/demo_*.yaml
+
+demo:
+	$(DEMO_CLI) live "$(DEMO_CONFIG_DIR)/$(DEMO).yaml"
