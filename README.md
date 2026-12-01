@@ -1,5 +1,96 @@
 # Sim2Real-PartCheck
 
+Sim2Real-PartCheck nhận diện linh kiện cơ khí bằng YOLO11 huấn luyện từ ảnh tổng hợp. Ảnh chụp thật dùng để chọn cấu hình và đánh giá detector 2D. Demo Gazebo dùng camera RGB-D để định vị linh kiện trên mặt bàn. Hai luồng inference trên CPU dùng cùng file E4 ONNX.
+
+```mermaid
+flowchart LR
+    S["Ảnh tổng hợp I-AsSET"] --> T["Train YOLO11 trên Modal"]
+    T --> V["Đánh giá detector 2D trên ảnh thật"]
+    T --> M["E4 ONNX"]
+    M --> A["FastAPI · box 2D qua HTTP"]
+    G["Gazebo RGB-D"] --> B["ros_gz_bridge"]
+    B --> Y["yolo_ros + tf2"]
+    M --> Y
+    Y --> R["RViz · box trong frame table"]
+```
+
+## Chạy bản demo E4
+
+Chuẩn bị Git, GNU Make, uv, Python và Docker Compose. Mô phỏng build cho Linux amd64. Trên WSL 2 cần bật Docker Desktop WSL Integration cho distro đang chạy. Kiểm `docker version` có cả Client và Server. GUI Gazebo và RViz cần phiên đồ họa có `DISPLAY`. [Tooling](pyproject.toml) · [Docker Desktop với WSL 2](https://docs.docker.com/desktop/features/wsl/)
+
+Từ clone của phiên bản cần chạy, chuẩn bị các đầu vào sau.
+
+| Đầu vào | Lấy ở đâu |
+| --- | --- |
+| `data/e4/best.onnx` | Tài khoản được cấp quyền vào Modal Volume `partcheck-runs` tải `/e4/weights/best.onnx` bằng CLI bên dưới. |
+| `results/e4/real_dev_onnx.json` | [Report deploy](results/e4/real_dev_onnx.json) có sẵn trong clone. `make deploy` kiểm SHA-256 và split `real_dev` trước khi build. |
+| `sim/models/<class_name>/meshes/` | Tải CAD tại revision đã pin bằng tài khoản được cấp quyền rồi xuất OBJ và MTL theo [hướng dẫn T16](#t16--nghiệm-thu-linh-kiện-cad-trong-gazebo-và-rviz). |
+
+```bash
+make setup
+make check
+mkdir -p data/e4
+uv run --locked --with modal==1.6.4 modal volume get \
+  partcheck-runs /e4/weights/best.onnx data/e4/best.onnx
+sha256sum data/e4/best.onnx
+make deploy EXP=e4
+```
+
+So giá trị từ `sha256sum` với `model_sha256` trong report deploy và [report Gazebo](results/sim/layout01.json). Nếu đã có đúng file ONNX từ nguồn được phép, xác minh SHA-256 rồi chạy deploy. Mở Swagger tại `http://127.0.0.1:8000/docs`, kiểm `GET /v1/model` trả `e4` và gửi ảnh qua `POST /v1/detect`. [Modal CLI · volume get](https://modal.com/docs/cli/latest/volume#modal-volume-get)
+
+Sau khi chuẩn bị mesh, chạy mô phỏng trong terminal có `DISPLAY`.
+
+```bash
+make yolo-image
+make sim-image
+make sim LAYOUT=01 SIM_MODEL=data/e4/best.onnx
+```
+
+Giữ phiên mô phỏng chạy. Trong terminal khác, mở Gazebo và RViz theo [hướng dẫn T11](#chạy-mô-phỏng-và-xem-ảnh) và [cấu hình RViz của T18](#t18--kiểm-tra-toạ-độ-xy-với-e4). Kiểm marker ở frame `table`. Dừng bằng `Ctrl+C`. Target `make sim-eval SIM_MODEL=data/e4/best.onnx` chạy các world lần lượt và ghi lại các report trong `results/sim/`. Dừng API bằng `API_IMAGE=partcheck-api:e4 docker compose down` với cùng Compose project đã dùng khi deploy.
+
+## Đánh giá detector
+
+Các report ghi dataset revision, SHA-256 của model, split, kích thước đầu vào, mAP50 và mAP50-95. E0 dùng checkpoint tác giả trên `real_full` để kiểm quy trình chấm. Chọn cấu hình trên `real_dev`, gồm scene 01, rồi đánh giá model đã chốt trên `real_test`, gồm scene 02–04. Mỗi ô ghi mAP50 / mAP50-95 theo %. Với E4, các giá trị theo thứ tự PT rồi ONNX. E3 có gấp đôi số iteration so với E1/E2 theo đối chiếu T17. [Audit dữ liệu](results/data_audit.md) · [T17](https://github.com/DTaa2105ta/Sim2Real-PartCheck/issues/17)
+
+| Run | Dữ liệu train hoặc vai trò | real_full (E0) hoặc real_dev | real_test |
+| --- | --- | --- | --- |
+| E0 | Checkpoint tác giả | [Material 94,85 / 82,77](results/e0_material/real_full_pt.json), [Physics 92,80 / 80,39](results/e0_physics/real_full_pt.json) | |
+| E1 | Material | [82,93 / 70,41](results/e1/real_dev_pt.json) | [85,02 / 70,86](results/e1/real_test_pt.json) |
+| E2 | Physics | [85,68 / 72,79](results/e2/real_dev_pt.json) | [84,12 / 69,30](results/e2/real_test_pt.json) |
+| E3 | Combined, seed gốc | [89,36 / 77,05](results/e3/real_dev_pt.json) | [90,49 / 75,85](results/e3/real_test_pt.json) |
+| R1 | Config E3, seed 1 | [89,31 / 76,97](results/r1/real_dev_pt.json) | |
+| R2 | Config E3, seed 2 | [89,19 / 76,59](results/r2/real_dev_pt.json) | |
+| E4 | Combined, kích thước đầu vào lớn hơn | [89,98 / 79,44](results/e4/real_dev_pt.json), [90,22 / 79,51](results/e4/real_dev_onnx.json) | [95,47 / 82,15](results/e4/real_test_pt.json), [95,56 / 82,14](results/e4/real_test_onnx.json) |
+
+Trung bình (min–max) trên ba seed của cấu hình E3 là 89,29% (89,19–89,36%) theo mAP50 và 76,87% (76,59–77,05%) theo mAP50-95, tính từ ba report E3, R1 và R2 trong bảng. Đối chiếu lựa chọn E4 với hồ sơ T17 trước khi diễn giải kết quả test. [Quyết định và kết quả T17](HANDOFF.md#10-nhật-ký-trạng-thái)
+
+| Scene | E1 PT | E2 PT | E3 PT | E4 PT | E4 ONNX |
+| --- | --- | --- | --- | --- | --- |
+| 01 · Ánh sáng kiểm soát | [82,93 / 70,41](results/e1/scene_01_pt.json) | [85,68 / 72,79](results/e2/scene_01_pt.json) | [89,36 / 77,05](results/e3/scene_01_pt.json) | [89,98 / 79,44](results/e4/scene_01_pt.json) | [90,22 / 79,51](results/e4/scene_01_onnx.json) |
+| 02 · Ánh nắng qua cửa sổ | [90,90 / 79,21](results/e1/scene_02_pt.json) | [87,96 / 75,16](results/e2/scene_02_pt.json) | [93,60 / 81,80](results/e3/scene_02_pt.json) | [96,89 / 87,64](results/e4/scene_02_pt.json) | [97,39 / 88,02](results/e4/scene_02_onnx.json) |
+| 03 · Nền sàn | [82,43 / 68,62](results/e1/scene_03_pt.json) | [81,85 / 66,94](results/e2/scene_03_pt.json) | [89,48 / 75,25](results/e3/scene_03_pt.json) | [94,47 / 81,45](results/e4/scene_03_pt.json) | [94,13 / 81,04](results/e4/scene_03_onnx.json) |
+| 04 · Cảnh robot | [85,96 / 71,27](results/e1/scene_04_pt.json) | [85,34 / 70,13](results/e2/scene_04_pt.json) | [91,09 / 75,92](results/e3/scene_04_pt.json) | [96,27 / 82,27](results/e4/scene_04_pt.json) | [96,33 / 82,31](results/e4/scene_04_onnx.json) |
+
+## Định vị trong Gazebo
+
+Mỗi report T19 dùng một message detection và pose trong SDF. Đọc số vật tìm thấy, median và max lỗi XY theo mm, cùng số box false positive. Layout đối chứng trống có tỷ lệ tìm thấy và lỗi XY là `null`.
+
+| World | Tìm thấy / số vật | Median XY (mm) | Max XY (mm) | False positive |
+| --- | ---: | ---: | ---: | ---: |
+| [layout00](results/sim/layout00.json) | 0/0 | N/A | N/A | 0 |
+| [layout01](results/sim/layout01.json) | 6/6 | 0,602 | 1,473 | 0 |
+| [layout02](results/sim/layout02.json) | 6/6 | 1,233 | 5,056 | 0 |
+| [layout03](results/sim/layout03.json) | 6/6 | 1,253 | 6,642 | 1 |
+
+## Giới hạn và chi phí
+
+- `real_dev` đại diện cho một điều kiện chụp. Xem kết quả theo scene để đánh giá mức độ tổng quát. [Audit I-AsSET](results/data_audit.md)
+- Định vị là sim-to-sim, trong frame `table` của Gazebo. Phép đo chỉ bao gồm XY. Dự án dùng ảnh chụp sẵn cho đánh giá 2D và chưa xác nhận định vị trên thiết bị vật lý. [Report Gazebo](results/sim/layout01.json)
+- Weight dùng Ultralytics YOLO theo AGPL-3.0. I-AsSET giới hạn mục đích sử dụng, phân phối và sản phẩm phái sinh, đồng thời yêu cầu ghi công khi công bố. Chỉ sử dụng CAD, ảnh và weight trong phạm vi quyền đã được cấp. [Ultralytics License](https://www.ultralytics.com/license) · [I-AsSET LICENSE](https://huggingface.co/datasets/moiaraya/I-AsSET/blob/a08772fcac621e77d8ae8e2fc57081fa9332a0c0/LICENSE) · [SynthRender](https://arxiv.org/abs/2602.21141)
+- Chi phí Modal theo app là **10,54 USD trước credit**. Phạm vi đối soát và cách chạy lại truy vấn nằm trong [bảng chi phí Modal](results/modal-cost.md).
+
+I-AsSET đi kèm bài báo SynthRender của Araya-Martinez và cộng sự. Một số mô hình trong bộ dữ liệu được chỉnh hình để mô tả sát hơn hình dạng chức năng của linh kiện. Nguồn GlobalFastener.com — Global Fastener Data Platform. ©Festo SE & Co. KG, alle Rechte vorbehalten. Bộ CAD cũng sử dụng linh kiện của McMaster-Carr và FATH theo phạm vi ghi trong giấy phép. [SynthRender](https://arxiv.org/abs/2602.21141) · [I-AsSET LICENSE](https://huggingface.co/datasets/moiaraya/I-AsSET/blob/a08772fcac621e77d8ae8e2fc57081fa9332a0c0/LICENSE) · [GlobalFastener.com](https://www.globalfastener.com)
+
 ## T11 · Chuẩn bị Docker cho camera giả lập
 
 Trong T11, Gazebo tạo ảnh màu và ảnh độ sâu, `ros_gz_bridge` chuyển dữ liệu sang ROS 2, còn RViz hiển thị ảnh để nghiệm thu. Task này kiểm tra sớm khả năng build `yolo_ros` để T12 có thể dùng các luồng ảnh đó cho detector. [Issue T11](https://github.com/DTaa2105ta/Sim2Real-PartCheck/issues/11)
