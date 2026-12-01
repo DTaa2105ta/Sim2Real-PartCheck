@@ -8,9 +8,9 @@ Each panel pairs the Gazebo camera's **RGB input** above the **RViz 3D view**. R
 
 | Demo 01 | Demo 02 |
 | :---: | :---: |
-| [![Demo 01: Gazebo RGB above RViz 3D detections](docs/images/demo-01.png)](docs/images/demo-01.png) | [![Demo 02: Gazebo RGB above RViz 3D detections](docs/images/demo-02.png)](docs/images/demo-02.png) |
+| <a href="docs/images/demo-01.png"><img src="docs/images/demo-01.png" width="420" alt="Demo 01: Gazebo RGB above RViz 3D detections"></a> | <a href="docs/images/demo-02.png"><img src="docs/images/demo-02.png" width="420" alt="Demo 02: Gazebo RGB above RViz 3D detections"></a> |
 | **Demo 03** | **Demo 04** |
-| [![Demo 03: Gazebo RGB above RViz 3D detections](docs/images/demo-03.png)](docs/images/demo-03.png) | [![Demo 04: Gazebo RGB above RViz 3D detections](docs/images/demo-04.png)](docs/images/demo-04.png) |
+| <a href="docs/images/demo-03.png"><img src="docs/images/demo-03.png" width="420" alt="Demo 03: Gazebo RGB above RViz 3D detections"></a> | <a href="docs/images/demo-04.png"><img src="docs/images/demo-04.png" width="420" alt="Demo 04: Gazebo RGB above RViz 3D detections"></a> |
 
 Each world contains 30 distinct parts on a matte terracotta table. The table counts one correct class match per physical instance on the RGB frame at `conf=0.50`. The per-world target is 24/30. [Demo report](results/demo/tabletop_e4.json)
 
