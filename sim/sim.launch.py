@@ -18,7 +18,9 @@ from launch_ros.substitutions import FindPackageShare
 def generate_launch_description() -> LaunchDescription:
     """Start the simulated camera and optionally run YOLO on its images."""
     sim_dir = Path(__file__).resolve().parent
-    world = str(sim_dir / "worlds/layout00.sdf")
+    world = PathJoinSubstitution(
+        [str(sim_dir), "worlds", [LaunchConfiguration("world"), ".sdf"]]
+    )
     bridge_config = {"config_file": str(sim_dir / "config/bridge.yaml")}
     sim_time = {"use_sim_time": True}
     # Optical +Z points down toward the table surface.
@@ -26,6 +28,7 @@ def generate_launch_description() -> LaunchDescription:
     tf_frames = ["--frame-id", "table", "--child-frame-id", "camera_optical_frame"]
     return LaunchDescription(
         [
+            DeclareLaunchArgument("world", default_value="layout00"),
             DeclareLaunchArgument("detect", default_value="false"),
             ExecuteProcess(
                 cmd=["gz", "sim", "-r", "-s", "--headless-rendering", world],

@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <model name="MM_Silencer_L">
+    <static>true</static>
+    <link name="part">
+      <visual name="mesh">
+        <geometry><mesh><uri>model://MM_Silencer_L/meshes/MM_Silencer_L.obj</uri></mesh></geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

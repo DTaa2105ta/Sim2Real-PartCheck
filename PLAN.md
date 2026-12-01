@@ -201,7 +201,7 @@ Quy tắc: mọi target dừng ngay khi lỗi; chạy `make check` trước khi 
 | Milestone | Thời gian | Nội dung | Tasks | Gate để đi tiếp |
 | --- | --- | --- | --- | --- |
 | S1 | 30/11–6/12 | Core: data, E0, E1–E3, pipeline, API, CD; khung sim | T01–T14 | E0 khớp; `make pipeline` và `make deploy` chạy; sim publish topic |
-| S2 | 7–13/12 | E4; CAD vào sim | T15, T16 | Detector thấy ít nhất 70% linh kiện trên ảnh sim |
+| S2 | 7–13/12 | E4; CAD vào sim | T15, T16 | Detector nhận đúng ít nhất 80% linh kiện trong từng world |
 | S3 | 14–20/12 | Seed, model cuối; sim dùng model cuối | T17, T18 | Vật lệch tâm có XY đúng dấu và gần pose SDF |
 | S4 | 21–27/12 | Đo sim, README, video; E5 tuỳ chọn | T19–T21 | Clone sạch chạy được; report đủ bảng |
 
@@ -308,10 +308,10 @@ flowchart LR
 | `mAP50` trên `real_dev` dưới 80 (T10) | Xem từng scene và ảnh dự đoán; thử E4. Nếu vẫn dưới: hỏi giữa fine-tune vài ảnh `real_dev` (ghi rõ không còn zero-shot) hoặc init từ checkpoint tác giả (khai báo) |
 | Gazebo không render (T11) | Headless hoặc Ubuntu trực tiếp; sau đó Webots |
 | `yolo_ros` không build (T11, T12) | Thử release khác; sau một ngày vẫn lỗi thì hỏi về phương án một node tự viết |
-| Detector dưới 70% trên ảnh sim (T16) | Chỉnh ánh sáng, material; ghi đúng kết quả, đo XY trên vật detect được, demo detector bằng ảnh real qua API. Không train trên ảnh Gazebo |
+| Detector dưới 80% ở bất kỳ world nào (T16) | Ghi điểm từng world và hỏi chủ repo trước khi chỉnh ánh sáng hoặc material. Nếu vẫn hụt gate, đo XY trên vật detect được và demo detector bằng ảnh real qua API. Không train trên ảnh Gazebo |
 | Hết VRAM | Giảm batch cho cả nhóm run so sánh, giữ imgsz |
 
-Ngưỡng 2 điểm, 80 và 70% là ngưỡng tự đặt; chốt trước khi đo, không đổi sau khi thấy kết quả.
+Các ngưỡng E0, mAP50 trên `real_dev` và 80% riêng từng world là ngưỡng tự đặt, chốt trước khi đo.
 
 ## 11. Mặc định do Claude đặt (đổi được trước khi chạy task liên quan)
 

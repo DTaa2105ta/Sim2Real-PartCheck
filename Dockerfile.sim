@@ -43,4 +43,4 @@ CMD ["bash"]
 
 FROM yolo_ros:jazzy AS sim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ros-jazzy-ros-gz ros-jazzy-rviz2 && rm -rf /var/lib/apt/lists/*
+    ros-jazzy-image-view ros-jazzy-ros-gz ros-jazzy-rviz2 && rm -rf /var/lib/apt/lists/*

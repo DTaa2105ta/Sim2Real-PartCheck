@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<sdf version="1.10">
+  <world name="layout01">
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <light name="overhead" type="directional"><direction>0.2 0.3 -1</direction></light>
+    <include><uri>model://t16_table</uri><name>table</name></include>
+    <include><uri>model://FestoT</uri><pose>-0.13 0.09 0.00675 0 0 0</pose></include>
+    <include><uri>model://FestoX</uri><pose>0 0.09 0.0075 0 0 0.3</pose></include>
+    <include><uri>model://C_Plastic_Washer_L</uri><pose>0.13 0.09 0.00105 0 0 0</pose></include>
+    <include><uri>model://GF_Split_Pin_L</uri><pose>-0.13 -0.09 0.002947 0 0 0.3</pose></include>
+    <include><uri>model://MM_Silencer_L</uri><pose>0 -0.09 0.009698 0 0 0.2</pose></include>
+    <include><uri>model://MM_Wing</uri><pose>0.13 -0.09 0.008871 0 0 -0.3</pose></include>
+  </world>
+</sdf>
