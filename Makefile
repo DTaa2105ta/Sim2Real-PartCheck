@@ -3,6 +3,7 @@ PYTHON ?= 3.11
 VENV_PYTHON := .venv/bin/python
 YOLO_ROS_SOURCE := https://github.com/mgonzs13/yolo_ros.git\#3fa2c094b6671fa07965415973dc62c6832ff9b1
 SIM_CONTAINER ?= partcheck-sim
+SIM_WORLD ?= layout00
 SIM_MODEL_MOUNT = --mount "type=bind,src=$$(realpath -- "$(SIM_MODEL)"),dst=/models/best.onnx,readonly"
 ifdef DISPLAY
 SIM_X11 := --env DISPLAY --mount type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,readonly
@@ -12,7 +13,7 @@ API_PORT ?= 8000
 API_WAIT_TIMEOUT ?= 60
 SMOKE_URL ?= http://127.0.0.1:$(API_PORT)
 SMOKE_VERSION ?= $(EXP)
-export EXP TAG API_PORT SMOKE_URL SMOKE_VERSION
+export EXP TAG API_PORT SMOKE_URL SMOKE_VERSION SIM_WORLD
 
 define validate_api_tag
 case "$(1)" in \
@@ -124,12 +125,14 @@ sim-image: yolo-image-check
 	docker build --progress=plain --platform linux/amd64 --target sim -t partcheck-sim:jazzy - < Dockerfile.sim
 
 sim:
+	@test -f "sim/worlds/$$SIM_WORLD.sdf" || { printf 'World not found: %s\n' "$$SIM_WORLD" >&2; exit 1; }
 	docker run --rm --init --name "$(SIM_CONTAINER)" $(SIM_X11) \
 		--env ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+		--env GZ_SIM_RESOURCE_PATH=/work/sim/models --env SIM_WORLD \
 		--mount "type=bind,src=$(CURDIR)/sim,dst=/work/sim,readonly" \
 		$(if $(SIM_MODEL),$(SIM_MODEL_MOUNT)) \
 		partcheck-sim:jazzy bash -ec 'source /root/ros2_ws/install/setup.bash && \
-		exec ros2 launch /work/sim/sim.launch.py detect:=$(if $(SIM_MODEL),true,false)'
+		exec ros2 launch /work/sim/sim.launch.py world:="$$SIM_WORLD" detect:=$(if $(SIM_MODEL),true,false)'
 
 help:
 	@printf '%s\n' \
@@ -147,5 +150,5 @@ help:
 		'yolo-image                            Build the pinned yolo_ros image' \
 		'yolo-image-check                      Check the yolo_ros executable and ONNX Runtime link' \
 		'sim-image                             Add Gazebo, ros_gz and RViz to the verified image' \
-		'sim [SIM_MODEL=]                      Start RGB-D sim and optionally run YOLO with a local ONNX file' \
+		'sim [SIM_WORLD=layout00] [SIM_MODEL=]  Start RGB-D sim and optionally run YOLO with a local ONNX file' \
 		'help                                  List available targets'

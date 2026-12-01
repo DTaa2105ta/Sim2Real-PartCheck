@@ -48,6 +48,63 @@ Trong RViz, đặt **Fixed Frame** thành `table`. Bấm **Add → Image** hai l
 
 Nhấn `Ctrl+C` ở terminal `make sim` để dừng phiên mô phỏng.
 
+### T16 · Nghiệm thu linh kiện CAD trong Gazebo và RViz
+
+CAD Manual của I-AsSET được tải từ Modal vào `data/t16/cad/`. Giữ CAD, mesh xuất và ảnh nghiệm thu ngoài Git theo [audit giấy phép](results/data_audit.md#license).
+
+```bash
+mkdir -p data/t16/cad
+cad=partcheck/iasset/a08772fcac621e77d8ae8e2fc57081fa9332a0c0/Assets/CADs/Manual
+for part in FestoT FestoX C_Plastic_Washer_L GF_Split_Pin_L MM_Silencer_L MM_Wing; do
+  uv run --locked --with modal==1.6.4 modal volume get \
+    kitvision-data "$cad/$part.blend" "data/t16/cad/$part.blend"
+done
+```
+
+Trong Blender 4.5 LTS, mở CAD với Auto Run Python Scripts tắt. Giữ các mesh cần render và material gốc. Nếu có parent, bỏ parent bằng **Clear and Keep Transformation**. Với linh kiện gồm nhiều mesh, chọn và gộp chúng trước khi đặt gốc. Dùng **Origin to Geometry** với **Center: Bounds**, rồi đưa vị trí về `0,0,0`. Xuất Wavefront OBJ với **Selection Only**, **Scale: 1**, **Forward: -Y**, **Up: Z**, **Materials** và **Triangulated Mesh**. Đặt `<class_name>.obj` cùng file `.mtl` trong `sim/models/<class_name>/meshes/`.
+
+Đối chiếu kích thước nguồn và mesh theo thứ tự X × Y × Z, rồi xem bên hông trong Gazebo để kiểm đáy chạm mặt bàn. Các world chỉ xoay quanh trục Z và dùng nửa chiều cao mesh cho pose Z.
+
+| Class | Vì sao chọn khi nhìn từ trên |
+| --- | --- |
+| `FestoT` | Đầu nối ba nhánh chữ T |
+| `FestoX` | Đầu nối bốn nhánh |
+| `C_Plastic_Washer_L` | Vòng phẳng có lỗ giữa |
+| `GF_Split_Pin_L` | Thân dài, mảnh, đầu uốn |
+| `MM_Silencer_L` | Thân trụ với phần nối có ren |
+| `MM_Wing` | Hai cánh và thân giữa |
+
+Chạy `make sim-image` để thêm ROS `image_view`. Trong terminal WSL, chọn một world và chạy `make sim SIM_WORLD=layout01`. Dùng hai lệnh `docker exec` ở mục trên để mở Gazebo GUI và RViz. Ở RViz, chọn **Fixed Frame: table**, thêm **Image** cho `/camera/image_raw` và `/camera/depth`. Kiểm sáu vật trong khung RGB, rồi kiểm pose từ góc nhìn bên hông trong Gazebo.
+
+```bash
+docker exec -e SDF_PATH=/work/sim/models partcheck-sim bash -ec \
+  'source /root/ros2_ws/install/setup.bash; gz sdf -k /work/sim/worlds/layout01.sdf'
+```
+
+Để ghi PNG, mở một terminal WSL khác và giữ node chụp ảnh chạy. [ROS Jazzy ImageSaver](https://github.com/ros-perception/image_pipeline/blob/jazzy/image_view/src/image_saver_node.cpp)
+
+```bash
+docker exec -it partcheck-sim bash -ec 'source /root/ros2_ws/install/setup.bash; \
+  exec ros2 run image_view image_saver --ros-args -r image:=/camera/image_raw \
+  -p save_all_image:=false -p filename_format:=/tmp/t16-%04i.png'
+```
+
+Trong một terminal khác, gọi service, sao chép ảnh ra host và chấm bằng checkpoint E3. Đổi `world` cho khớp phiên đang chạy.
+
+```bash
+world=layout01
+mkdir -p data/t16/rgb
+docker exec partcheck-sim bash -ec 'source /root/ros2_ws/install/setup.bash; \
+  ros2 service call /save std_srvs/srv/Empty "{}"'
+docker exec partcheck-sim timeout 10 bash -c 'until test -s /tmp/t16-0000.png; do sleep 0.2; done'
+docker cp partcheck-sim:/tmp/t16-0000.png "data/t16/rgb/$world.png"
+.venv/bin/yolo predict model=data/e3/best.pt source="data/t16/rgb/$world.png" \
+  imgsz=640 conf=0.5 iou=0.45 device=cpu save_txt=True save_conf=True \
+  project="$PWD/data/t16/predict" name="$world"
+```
+
+Dừng phiên rồi lặp lại với `layout02` và `layout03`. Chấm bằng mắt trên ảnh có box. Một vật được tính một lần khi box nằm trên đúng vật và đúng class. Ghi nhầm class, bỏ sót và box dư riêng. Mỗi world phải đạt **ít nhất 5/6**. Nếu thiếu, giữ ảnh và số của lượt đầu rồi báo chủ repo trước khi đổi ánh sáng hoặc vật liệu.
+
 ## T12 · Kiểm tra YOLO và đầu ra 3D
 
 Từ thư mục repo, dùng image đã build ở T11. Export YOLO11n pretrained trên COCO bằng CPU, giữ weight ngoài Git và ghi checksum để nhận diện đúng file đã chạy. [Issue T12](https://github.com/DTaa2105ta/Sim2Real-PartCheck/issues/12) · [Exporter Ultralytics 8.4.221](https://github.com/ultralytics/ultralytics/blob/v8.4.221/ultralytics/engine/exporter.py)
