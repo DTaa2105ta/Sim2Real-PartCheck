@@ -13,4 +13,4 @@ To add a demo, copy a YAML file in [sim/config/demos](../config/demos), give it 
   sample sim/config/demos/demo_05.yaml
 ```
 
-Common YAML supplies the tabletop, overhead camera, support, region, CAD catalog, inference settings, topics and paths. Use meters and radians. For a reproducible layout, keep the demo YAML, common YAML, CAD revision and checksums, Python version and image ID recorded in `data/demo/<id>/snapshot.json`. The generated folders are local.
+Common YAML supplies the tabletop material, environment, lights, overhead camera, support, region, CAD catalog, inference settings, topics and paths. `exclude_parts` omits classes from the demo scenes while preserving the E4 class IDs used by the API and ROS. Use meters and radians. For a reproducible layout, keep the demo YAML, common YAML, CAD revision and checksums, Python version and image ID recorded in `data/demo/red-matte/<id>/snapshot.json`. The generated folders are local.

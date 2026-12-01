@@ -28,6 +28,15 @@ def names(config: Common) -> list[str]:
     return load_yaml(config.classes)["names"]
 
 
+def eligible_names(config: Common) -> list[str]:
+    """Select the demo catalog without changing the model's class indices."""
+    classes = names(config)
+    excluded = set(config.exclude_parts)
+    if unknown := excluded - set(classes):
+        raise ValueError(f"Unknown excluded CAD classes: {sorted(unknown)}")
+    return [name for name in classes if name not in excluded]
+
+
 def bounds(path: Path) -> tuple[list[float], list[float]]:
     """Read exporter vertices to cross-check the Blender bounds in meters."""
     lower, upper = [inf] * 3, [-inf] * 3
@@ -54,7 +63,7 @@ def prepare(config: Common, blender: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
     manifest = {}
     errors = []
-    for name in names(config):
+    for name in eligible_names(config):
         source = config.workspace / "cad" / f"{name}.blend"
         try:
             manifest[name] = _export(root, name, source, blender)
@@ -146,9 +155,13 @@ def catalog(config: Common) -> tuple[dict, list[Part]]:
     """Load the exported manifest and validate that all inputs are intact."""
     root = config.workspace / "meshes"
     manifest = json.loads((root / "manifest.json").read_text())
-    records = manifest["parts"]
-    if set(records) != set(names(config)):
-        raise ValueError("CAD manifest does not match E4 class list")
+    required = eligible_names(config)
+    if missing := set(required) - manifest["parts"].keys():
+        raise ValueError(
+            f"Missing demo assets: {sorted(missing)}; run make demo-assets"
+        )
+    records = {name: manifest["parts"][name] for name in required}
+    manifest["parts"] = records
     for name, record in records.items():
         for file, digest in record["files"].items():
             if sha256(root / name / file) != digest:

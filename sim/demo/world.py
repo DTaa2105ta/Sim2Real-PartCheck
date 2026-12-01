@@ -35,8 +35,13 @@ def _rig(world: ET.Element, config: Common) -> None:
     visual = node(top, "visual", name="tabletop")
     node(node(node(visual, "geometry"), "box"), "size", config.table)
     material = node(visual, "material")
-    node(material, "ambient", (0.45, 0.45, 0.45, 1))
-    node(material, "diffuse", (0.45, 0.45, 0.45, 1))
+    surface = config.table_material
+    node(material, "ambient", surface.ambient)
+    node(material, "diffuse", surface.diffuse)
+    node(material, "specular", surface.specular)
+    metal = node(node(material, "pbr"), "metal")
+    node(metal, "metalness", surface.metalness)
+    node(metal, "roughness", surface.roughness)
     for piece in config.rig:
         _rig_box(model, piece.name, piece.xyz, piece.size)
 
@@ -93,8 +98,17 @@ def write_world(
         node(properties, "property", 5, key="height", type="double")
         node(properties, "property", "false", key="showTitleBar", type="bool")
 
-    light = node(world, "light", name="overhead", type="directional")
-    node(light, "direction", config.light)
+    if config.environment is not None:
+        scene = node(world, "scene")
+        node(scene, "ambient", config.environment.ambient)
+        node(scene, "background", config.environment.background)
+        node(scene, "shadows", str(config.environment.shadows).lower())
+    for source in config.lights:
+        light = node(world, "light", name=source.name, type="directional")
+        node(light, "direction", source.direction)
+        node(light, "intensity", source.intensity)
+        node(light, "specular", source.specular)
+        node(light, "cast_shadows", str(source.cast_shadows).lower())
     _rig(world, config)
 
     for placement in placements:

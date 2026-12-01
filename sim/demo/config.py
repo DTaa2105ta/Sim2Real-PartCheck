@@ -17,6 +17,8 @@ from pydantic import (
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Vector = tuple[FiniteFloat, FiniteFloat, FiniteFloat]
 Size = tuple[Positive, Positive, Positive]
+Channel = Annotated[float, Field(ge=0, le=1)]
+Color = tuple[Channel, Channel, Channel, Channel]
 
 
 class Config(BaseModel):
@@ -46,6 +48,41 @@ class RigBox(Config):
     size: Size
 
 
+class TableMaterial(Config):
+    """Tabletop colors and PBR surface properties."""
+
+    ambient: Color
+    diffuse: Color
+    specular: Color
+    metalness: Channel
+    roughness: Channel
+
+
+class DirectionalLight(Config):
+    """A configurable directional source with a neutral light color."""
+
+    name: str
+    direction: Vector
+    intensity: Positive
+    specular: Color
+    cast_shadows: bool
+
+    @model_validator(mode="after")
+    def validate_direction(self) -> "DirectionalLight":
+        """Reject a light with no direction."""
+        if not any(self.direction):
+            raise ValueError("light direction must be nonzero")
+        return self
+
+
+class Environment(Config):
+    """Scene-wide background, ambient illumination and shadows."""
+
+    ambient: Color
+    background: Color
+    shadows: bool
+
+
 class Common(Config):
     """Shared scene, runtime and ROS settings."""
 
@@ -59,6 +96,8 @@ class Common(Config):
     timeout: PositiveInt
     sample_frame: PositiveInt
     table: Size
+    table_material: TableMaterial
+    exclude_parts: list[str] = Field(default_factory=list)
     placement: tuple[Positive, Positive]
     attempts: PositiveInt
     camera: Camera
@@ -66,7 +105,8 @@ class Common(Config):
     gui_pose: tuple[
         FiniteFloat, FiniteFloat, FiniteFloat, FiniteFloat, FiniteFloat, FiniteFloat
     ]
-    light: Vector
+    environment: Environment | None = None
+    lights: list[DirectionalLight] = Field(min_length=1)
     table_frame: str
     camera_frame: str
     optical_frame: str
