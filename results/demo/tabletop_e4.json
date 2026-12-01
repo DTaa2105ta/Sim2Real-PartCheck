@@ -1,0 +1,42 @@
+{
+  "model_version": "e4",
+  "model_sha256": "b6a6e42118aca0549c45b58533d08cb24a86cdbab307a9a2821aa9afa70b71ec",
+  "dataset_revision": "a08772fcac621e77d8ae8e2fc57081fa9332a0c0",
+  "confidence": 0.5,
+  "method": "One lossless Gazebo RGB frame per static world. Match each API box visually to one instance of the same class.",
+  "minimum_correct_per_demo": 24,
+  "demos": [
+    {
+      "id": "demo_01",
+      "seed": 1,
+      "correct": 23,
+      "instances": 30,
+      "http_boxes": 28,
+      "rgb_sha256": "31684078f776d58b1cb6b8db78a625bf00fe1eefe10dd3ab221c2e45225ab6be"
+    },
+    {
+      "id": "demo_02",
+      "seed": 2,
+      "correct": 26,
+      "instances": 30,
+      "http_boxes": 29,
+      "rgb_sha256": "7ec52df3dc45326764748de22aecd5cf0bd82de6f533048f8f0371e4bbf560ff"
+    },
+    {
+      "id": "demo_03",
+      "seed": 3,
+      "correct": 25,
+      "instances": 30,
+      "http_boxes": 31,
+      "rgb_sha256": "b656cd1bdc31a93a6b995ca34fea32d4319b1f1f1ca08278e129fc41d763c6eb"
+    },
+    {
+      "id": "demo_04",
+      "seed": 4,
+      "correct": 27,
+      "instances": 30,
+      "http_boxes": 31,
+      "rgb_sha256": "d01bacf5f59a19981f5dc3f17c1e73567070dde0b50e2c90c0cde421c8e174a6"
+    }
+  ]
+}
