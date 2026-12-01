@@ -148,6 +148,26 @@ E3 có 10.000 batch train, gấp đôi 5.000 của mỗi run E1/E2. E3 thắng t
 
 E3 mất 17:54 quét train và 3:44 quét validation trong container. Chi phí train E3 trên T4 cao hơn 52,2% so với dự toán gốc $1,39 trong bảng trên dành cho L4. Tính lại ngân sách trước khi mở run mới theo guardrail.
 
+### Kết quả và thực chi T15 (2026-12-01)
+
+E4 dùng YOLO11s, data `combined` và seed 0 như E3. Kích thước đầu vào và batch train đổi từ 640/32 sang 960/16 theo thiết kế ở mục 4.
+
+Kiểm tra cạnh dài theo cách lấy mẫu của [T03](results/data_audit.md). Sáu ảnh Physics gốc đã kiểm đều là 1024×1024. Sáu ảnh Material tại revision đã pin cũng là 1024×1024. Mẫu Material gồm ID 0, 1600 và 3199 ở train, ID 0, 400 và 799 ở val. Ba mẫu ảnh gốc scene 01 của T03 là 1224×1024.
+
+Lệnh đã duyệt là `make pipeline EXP=e4 GPU=T4 TIMEOUT=18360`. Chủ repo xác nhận $30 credit khi bắt đầu kỳ mới. Dự toán cập nhật $5–6 dựa trên chi phí T4 thực tế của E3 và mức tăng số pixel đầu vào. Trần dự phòng của train khoảng $12 theo timeout và một lần retry.
+
+E4 hoàn tất 50 epoch trong 2,636 giờ theo log train. SHA-256 của `e4/weights/best.pt` trên `partcheck-runs` khớp report. Hai report chấm cùng 101 ảnh `real_dev`, cùng revision dữ liệu và Ultralytics 8.4.221, với checkpoint `.pt` chạy trên CPU Modal, batch chấm 1.
+
+| Run | imgsz | mAP50 (%) | mAP50-95 (%) | Preprocess (ms/ảnh) | Inference (ms/ảnh) | Postprocess (ms/ảnh) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [E3](results/e3/real_dev_pt.json) | 640 | 89,36 | 77,05 | 0,96 | 160,12 | 1,79 |
+| [E4](results/e4/real_dev_pt.json) | 960 | 89,98 | 79,44 | 2,10 | 183,40 | 1,79 |
+| **E4 − E3** | | **+0,62 điểm %** | **+2,39 điểm %** | +1,14 | **+23,29** | +0,01 |
+
+Mức tăng thời gian inference ghi nhận là 14,54%. Hai lần chấm chạy ở hai App riêng, report chỉ ghi thiết bị CPU. AP của các class hậu tố `_S` thay đổi theo từng class. `GF_Split_Pin_S` tăng 24,08 điểm phần trăm, `C_Steel_Ball_S` tăng 7,10 điểm và `C_Plastic_Washer_S` giảm 8,73 điểm. Phép so sánh bao gồm cả thay đổi batch train và chỉ dùng scene 01.
+
+Modal Billing ghi nhận **$3,12646123** cho cả pipeline, gồm [chuẩn bị data $0,00066152](https://modal.com/apps/dinhthanh21052003/main/ap-0cWMxaF1iVKdlR64ay3nrY), [train $3,12162072](https://modal.com/apps/dinhthanh21052003/main/ap-JymOHbSY9s58mhgz133cDs) và [chấm $0,00417899](https://modal.com/apps/dinhthanh21052003/main/ap-JKkfSOPA4qA947Ucl6vDqL).
+
 ## 6. CI/CD (bắt buộc, chạy bằng `make`, không GitHub Actions)
 
 | Target | Làm gì | Có từ |

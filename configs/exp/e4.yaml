@@ -1,0 +1,10 @@
+name: e4
+data: combined
+model: yolo11s.pt
+imgsz: 960
+batch: 16
+epochs: 50
+patience: 15
+optimizer: SGD
+lr0: 0.01
+seed: 0
