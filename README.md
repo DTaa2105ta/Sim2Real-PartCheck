@@ -105,6 +105,30 @@ docker cp partcheck-sim:/tmp/t16-0000.png "data/t16/rgb/$world.png"
 
 Dừng phiên rồi lặp lại với `layout02` và `layout03`. Chấm bằng mắt trên ảnh có box. Một vật được tính một lần khi box nằm trên đúng vật và đúng class. Ghi nhầm class, bỏ sót và box dư riêng. Mỗi world phải đạt **ít nhất 5/6**. Nếu thiếu, giữ ảnh và số của lượt đầu rồi báo chủ repo trước khi đổi ánh sáng hoặc vật liệu.
 
+### T18 · Kiểm tra toạ độ XY với E4
+
+Dùng ONNX E4 đã chốt ở T17. Đối chiếu `sha256sum data/e4/best.onnx` với `model_sha256` trong [report ONNX](results/e4/real_dev_onnx.json), rồi chạy từ terminal WSL có `DISPLAY`.
+
+```bash
+make sim LAYOUT=01 SIM_MODEL=data/e4/best.onnx
+```
+
+Trong terminal khác, đợi node YOLO active rồi lấy một message và mở RViz.
+
+```bash
+mkdir -p data/t18
+docker exec partcheck-sim bash -ec 'source /root/ros2_ws/install/setup.bash; \
+  ros2 topic echo --once --full-length --timeout 15 \
+  /yolo/cam0/detections_3d yolo_msgs/msg/DetectionArray' \
+  > data/t18/layout01-detections_3d.yaml
+docker exec -it partcheck-sim bash -ec 'source /root/ros2_ws/install/setup.bash; \
+  exec rviz2 -d /work/sim/config/inspection.rviz --ros-args -p use_sim_time:=true'
+```
+
+Trong RViz, lớp **YOLO 3D boxes** hiển thị MarkerArray trong Fixed Frame `table`. Trong YAML, tìm `C_Plastic_Washer_L` và kiểm `bbox3d.frame_id: table`. Header của mảng mang frame camera. So `bbox3d.center.position.x/y` với hai thành phần đầu của pose linh kiện trong [layout01.sdf](sim/worlds/layout01.sdf). Cả hai nguồn dùng đơn vị mét.
+
+Nếu sai dấu hoặc lệch lớn, chạy `ros2 run tf2_ros tf2_echo table camera_optical_frame` trong container, kiểm header của RGB/depth và đối chiếu pose camera trong [model bàn](sim/models/t16_table/model.sdf).
+
 ## T12 · Kiểm tra YOLO và đầu ra 3D
 
 Từ thư mục repo, dùng image đã build ở T11. Export YOLO11n pretrained trên COCO bằng CPU, giữ weight ngoài Git và ghi checksum để nhận diện đúng file đã chạy. [Issue T12](https://github.com/DTaa2105ta/Sim2Real-PartCheck/issues/12) · [Exporter Ultralytics 8.4.221](https://github.com/ultralytics/ultralytics/blob/v8.4.221/ultralytics/engine/exporter.py)
