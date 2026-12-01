@@ -13,7 +13,7 @@ API_PORT ?= 8000
 API_WAIT_TIMEOUT ?= 60
 SMOKE_URL ?= http://127.0.0.1:$(API_PORT)
 SMOKE_VERSION ?= $(EXP)
-export EXP TAG API_PORT SMOKE_URL SMOKE_VERSION SIM_WORLD
+export EXP TAG API_PORT SMOKE_URL SMOKE_VERSION SIM_WORLD DATA FORMAT
 
 define validate_api_tag
 case "$(1)" in \
@@ -37,7 +37,7 @@ endef
 TRAIN_RUN = $(MODAL_RUN) train_modal.py::train_model \
 	--exp "$(EXP)" --gpu "$(GPU)" --timeout "$(TIMEOUT)"
 
-.PHONY: setup check fetch-data data train eval pipeline yolo-image yolo-image-check sim-image sim help
+.PHONY: setup check fetch-data data train eval eval-plots pipeline yolo-image yolo-image-check sim-image sim help
 .PHONY: export deploy smoke rollback
 
 setup:
@@ -63,6 +63,18 @@ eval:
 	$(MODAL_RUN) train_modal.py::eval_model \
 		--exp "$(EXP)" --split "$(SPLIT)" --model-format "$(FORMAT)" \
 		--model "$(MODEL)" --imgsz "$(or $(IMGSZ),0)"
+
+eval-plots: FORMAT ?= pt
+eval-plots:
+	@set -eu; $(call validate_api_tag,$$EXP,make eval-plots EXP=e3 DATA=<local-split.yaml>); \
+		test -f "$$DATA" || { printf 'Expected a local split YAML in DATA: %s\n' "$$DATA" >&2; exit 1; }; \
+		case "$$FORMAT" in pt|onnx) ;; *) printf 'Expected FORMAT=pt or FORMAT=onnx\n' >&2; exit 1;; esac; \
+		run="data/$$EXP"; \
+		imgsz=$$($(VENV_PYTHON) -c 'from pathlib import Path; import sys, yaml; print(yaml.safe_load(Path(sys.argv[1]).read_text())["imgsz"])' "$$run/args.yaml"); \
+		split=$$(basename "$$DATA" .yaml); \
+		YOLO_AUTOINSTALL=False $(UV) run --locked --group serve python -m partcheck.evaluate \
+			--model "$$run/best.$$FORMAT" --data "$$DATA" --imgsz "$$imgsz" \
+			--out "$$run/plots/$${split}_$$FORMAT.json" --plots "$$run/plots"
 
 ifeq ($(EXP),smoke)
 pipeline: GPU ?= T4
@@ -142,6 +154,7 @@ help:
 		'data                                  Validate data and prepare split YAML files' \
 		'train EXP= GPU= TIMEOUT=              Check and train on Modal (optional RUN=, RESUME=1)' \
 		'eval EXP= SPLIT= FORMAT=              Evaluate a model and write its JSON report' \
+		'eval-plots EXP= DATA= [FORMAT=pt]     Generate local validation plots using a split YAML' \
 		'pipeline EXP= GPU= TIMEOUT=           Run through real_dev eval (smoke defaults: T4, 900s)' \
 		'export EXP=                          Export data/<exp>/best.pt on CPU using saved args.yaml' \
 		'deploy EXP=                          Check, build, start and smoke the API image' \

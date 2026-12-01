@@ -1,0 +1,10 @@
+name: r2
+data: combined
+model: yolo11s.pt
+imgsz: 640
+batch: 32
+epochs: 50
+patience: 15
+optimizer: SGD
+lr0: 0.01
+seed: 2
