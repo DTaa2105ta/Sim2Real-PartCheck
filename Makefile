@@ -4,6 +4,7 @@ VENV_PYTHON := .venv/bin/python
 YOLO_ROS_SOURCE := https://github.com/mgonzs13/yolo_ros.git\#3fa2c094b6671fa07965415973dc62c6832ff9b1
 SIM_CONTAINER ?= partcheck-sim
 SIM_WORLD ?= $(if $(LAYOUT),layout$(LAYOUT),layout00)
+SIM_EVAL_TIMEOUT ?= 60
 SIM_MODEL_MOUNT = --mount "type=bind,src=$$(realpath -- "$(SIM_MODEL)"),dst=/models/best.onnx,readonly"
 ifdef DISPLAY
 SIM_X11 := --env DISPLAY --mount type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,readonly
@@ -38,7 +39,7 @@ TRAIN_RUN = $(MODAL_RUN) train_modal.py::train_model \
 	--exp "$(EXP)" --gpu "$(GPU)" --timeout "$(TIMEOUT)"
 
 .PHONY: setup check fetch-data data train eval eval-plots pipeline yolo-image yolo-image-check sim-image sim help
-.PHONY: export deploy smoke rollback
+.PHONY: export deploy smoke rollback sim-eval
 
 setup:
 	$(UV) sync --locked --python $(PYTHON)
@@ -138,13 +139,32 @@ sim-image: yolo-image-check
 
 sim:
 	@test -f "sim/worlds/$$SIM_WORLD.sdf" || { printf 'World not found: %s\n' "$$SIM_WORLD" >&2; exit 1; }
-	docker run --rm --init --name "$(SIM_CONTAINER)" $(SIM_X11) \
+	docker run --rm --init --name "$(SIM_CONTAINER)" $(if $(filter 1,$(SIM_DETACH)),--detach,$(SIM_X11)) \
 		--env ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
 		--env GZ_SIM_RESOURCE_PATH=/work/sim/models --env SIM_WORLD \
 		--mount "type=bind,src=$(CURDIR)/sim,dst=/work/sim,readonly" \
 		$(if $(SIM_MODEL),$(SIM_MODEL_MOUNT)) \
 		partcheck-sim:jazzy bash -ec 'source /root/ros2_ws/install/setup.bash && \
 		exec ros2 launch /work/sim/sim.launch.py world:="$$SIM_WORLD" detect:=$(if $(SIM_MODEL),true,false)'
+
+sim-eval:
+	@set -eu; \
+		test -f "$(SIM_MODEL)" || { printf '%s\n' 'Usage: make sim-eval SIM_MODEL=data/e4/best.onnx' >&2; exit 1; }; \
+		digest=$$(sha256sum -- "$(SIM_MODEL)"); \
+		mkdir -p data/t19 results/sim; \
+		for world in sim/worlds/*.sdf; do ( \
+			name=$$(basename "$$world" .sdf); \
+			printf 'Evaluating %s\n' "$$name"; \
+			container=$$($(MAKE) --no-print-directory -s sim SIM_WORLD="$$name" SIM_CONTAINER="$(SIM_CONTAINER)-eval" SIM_DETACH=1); \
+			trap 'docker stop --signal SIGINT "$$container" >/dev/null' EXIT; \
+			timeout "$(SIM_EVAL_TIMEOUT)" bash -c 'until docker logs "$$1" 2>&1 | grep -Fq "First inference completed"; do sleep 1; done' bash "$$container" \
+				|| { docker logs "$$container" >&2; printf 'YOLO inference did not start for %s\n' "$$name" >&2; exit 1; }; \
+			docker exec "$$container" bash -ec 'source /root/ros2_ws/install/setup.bash; \
+				exec ros2 topic echo --once --full-length --timeout "$$1" /yolo/cam0/detections_3d yolo_msgs/msg/DetectionArray' \
+				bash "$(SIM_EVAL_TIMEOUT)" > "data/t19/$$name.yaml"; \
+			$(VENV_PYTHON) sim/eval_sim.py "$$world" "data/t19/$$name.yaml" --model-sha256 "$${digest%% *}" > "data/t19/$$name.json"; \
+			mv "data/t19/$$name.json" "results/sim/$$name.json"; \
+		); done
 
 help:
 	@printf '%s\n' \
@@ -164,4 +184,5 @@ help:
 		'yolo-image-check                      Check the yolo_ros executable and ONNX Runtime link' \
 		'sim-image                             Add Gazebo, ros_gz and RViz to the verified image' \
 		'sim [LAYOUT=00] [SIM_MODEL=]          Start RGB-D sim (SIM_WORLD also supported)' \
+		'sim-eval SIM_MODEL=                   Measure XY in every Gazebo world' \
 		'help                                  List available targets'

@@ -1,0 +1,96 @@
+{
+  "evaluation": "sim-to-sim",
+  "axes": [
+    "x",
+    "y"
+  ],
+  "frame": "table",
+  "world": "layout02",
+  "model_sha256": "b6a6e42118aca0549c45b58533d08cb24a86cdbab307a9a2821aa9afa70b71ec",
+  "expected": 6,
+  "found": 6,
+  "detection_rate": 1.0,
+  "median_xy_error_mm": 1.2334459218012637,
+  "max_xy_error_mm": 5.056187261799483,
+  "false_positives": 0,
+  "objects": [
+    {
+      "class_name": "FestoT",
+      "sdf_xy_m": [
+        0.01,
+        -0.09
+      ],
+      "detected_xy_m": [
+        0.013696184888882267,
+        -0.09345010824374855
+      ],
+      "score": 0.9499430060386658,
+      "xy_error_mm": 5.056187261799483
+    },
+    {
+      "class_name": "FestoX",
+      "sdf_xy_m": [
+        0.14,
+        -0.08
+      ],
+      "detected_xy_m": [
+        0.13936370980125826,
+        -0.07887651733992175
+      ],
+      "score": 0.9713371992111206,
+      "xy_error_mm": 1.2911539429949193
+    },
+    {
+      "class_name": "C_Plastic_Washer_L",
+      "sdf_xy_m": [
+        -0.12,
+        -0.08
+      ],
+      "detected_xy_m": [
+        -0.12085666563626922,
+        -0.07940224579420688
+      ],
+      "score": 0.9640749096870422,
+      "xy_error_mm": 1.0445985367153854
+    },
+    {
+      "class_name": "GF_Split_Pin_L",
+      "sdf_xy_m": [
+        0.13,
+        0.08
+      ],
+      "detected_xy_m": [
+        0.13108451831344972,
+        0.07954592991871588
+      ],
+      "score": 0.9487576484680176,
+      "xy_error_mm": 1.175737900607608
+    },
+    {
+      "class_name": "MM_Silencer_L",
+      "sdf_xy_m": [
+        -0.12,
+        0.08
+      ],
+      "detected_xy_m": [
+        -0.12042717967629693,
+        0.07999082883058219
+      ],
+      "score": 0.9645837545394897,
+      "xy_error_mm": 0.42727811339880767
+    },
+    {
+      "class_name": "MM_Wing",
+      "sdf_xy_m": [
+        0.01,
+        0.1
+      ],
+      "detected_xy_m": [
+        0.011374853045667497,
+        0.0996168387101182
+      ],
+      "score": 0.9525413513183594,
+      "xy_error_mm": 1.4272468151112057
+    }
+  ]
+}

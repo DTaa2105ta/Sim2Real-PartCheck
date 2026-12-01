@@ -1,0 +1,17 @@
+{
+  "evaluation": "sim-to-sim",
+  "axes": [
+    "x",
+    "y"
+  ],
+  "frame": "table",
+  "world": "layout00",
+  "model_sha256": "b6a6e42118aca0549c45b58533d08cb24a86cdbab307a9a2821aa9afa70b71ec",
+  "expected": 0,
+  "found": 0,
+  "detection_rate": null,
+  "median_xy_error_mm": null,
+  "max_xy_error_mm": null,
+  "false_positives": 0,
+  "objects": []
+}
